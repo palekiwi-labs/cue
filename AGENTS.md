@@ -24,6 +24,17 @@ This project strictly follows the `cue` protocol for its own development:
 - `/home/pl/code/palekiwi-labs/cue.nvim`: a neovim plugin for cue
 - `/home/pl/.config/opencode/plugin/palekiwi-labs/cue-plugins`: cue plugins for agent harnesses
 
+## Builds
+
+Cargo builds (all worktrees included) share one target directory
+at `~/.cache/cargo-targets/cue`, provisioned by the palekiwi init
+script (`.cargo/config.toml` symlink, git-excluded). Do not set
+`CARGO_TARGET_DIR` or add a worktree-local cargo config: a closer
+config would override the shared one. Concurrent cargo invocations
+serialize on the shared dir; `cargo clean` from any worktree clears
+the whole cache; `target/debug/cue` is last-build-wins, so prefer
+`cargo run` over reusing the binary.
+
 <important>
 In order to access depencencies of projects in external directories,
 use `nix develop` from within those directories to mak use of devshells
