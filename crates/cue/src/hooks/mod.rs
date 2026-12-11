@@ -30,6 +30,7 @@ pub enum Event {
     ArtifactCreate,
     ArtifactUpdate,
     ArtifactDelete,
+    Move,
     ContextUpdate,
     ContextCreate,
     LogEntryAdd,
@@ -41,6 +42,7 @@ impl Event {
             Event::ArtifactCreate => "artifact_create",
             Event::ArtifactUpdate => "artifact_update",
             Event::ArtifactDelete => "artifact_delete",
+            Event::Move => "move",
             Event::ContextUpdate => "context_update",
             Event::ContextCreate => "context_create",
             Event::LogEntryAdd => "log_entry_add",
@@ -75,6 +77,8 @@ struct MutationPayload<'a> {
     mutation_id: Option<&'a str>,
     #[serde(flatten)]
     change: Option<&'a cuelib::update::Change>,
+    #[serde(flatten)]
+    moved: Option<&'a cuelib::move_::Moved>,
 }
 
 struct Lineage {
@@ -147,6 +151,7 @@ pub fn dispatch_update(mutation: &cuelib::update::Mutation, store_root: &Path) {
             MutationPayload {
                 mutation_id: Some(&mutation.mutation_id),
                 change: Some(change),
+                ..Default::default()
             },
         );
     }
@@ -159,7 +164,20 @@ pub fn dispatch_delete(address: &str, mutation_id: &str, store_root: &Path) {
         store_root,
         MutationPayload {
             mutation_id: Some(mutation_id),
-            change: None,
+            ..Default::default()
+        },
+    );
+}
+
+pub fn dispatch_move(moved: &cuelib::move_::Move, store_root: &Path) {
+    dispatch_payload(
+        Event::Move,
+        &moved.moved.old,
+        store_root,
+        MutationPayload {
+            mutation_id: Some(&moved.mutation_id),
+            moved: Some(&moved.moved),
+            ..Default::default()
         },
     );
 }

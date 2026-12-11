@@ -121,6 +121,14 @@ fn main() -> anyhow::Result<()> {
         } => {
             commands::delete::handle(address, dry_run, json, store_root)?;
         }
+        Commands::Move {
+            old,
+            new,
+            dry_run,
+            json,
+        } => {
+            commands::move_::handle(&cwd, old, new, dry_run, json, store_root)?;
+        }
     }
 
     Ok(())

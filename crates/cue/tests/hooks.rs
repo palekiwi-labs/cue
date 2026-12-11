@@ -696,3 +696,25 @@ fn timeout_reaches_hooks_of_nested_writes() {
     std::thread::sleep(Duration::from_millis(2500));
     assert!(!marker.exists(), "nested hook escaped the outer timeout");
 }
+
+#[test]
+fn a_move_dispatches_one_move_event_and_none_for_dry_run() {
+    let fx = Fixture::new();
+    fx.add_note("idea").success();
+    fx.hook("all.d", "rec", RECORDER);
+    let old = "acme/widgets/work/note/idea.md";
+    let new = "acme/widgets/work/note/ideas/idea.md";
+    fx.cue()
+        .args(["move", old, new, "--dry-run"])
+        .assert()
+        .success();
+    assert!(fx.calls().is_empty());
+    fx.cue().args(["move", old, new]).assert().success();
+    let calls = fx.calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].1["event"], "move");
+    assert_eq!(calls[0].1["address"], old);
+    assert_eq!(calls[0].1["kind"], "artifact");
+    assert_eq!(calls[0].1["new"], new);
+    assert!(calls[0].1["rewritten"].is_array());
+}

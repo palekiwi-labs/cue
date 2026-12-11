@@ -4,6 +4,7 @@ pub mod context;
 pub mod delete;
 pub mod list;
 pub mod log;
+pub mod move_;
 pub mod render;
 pub mod status;
 pub mod update;

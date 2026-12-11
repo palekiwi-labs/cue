@@ -143,6 +143,20 @@ pub enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Move a context or artifact, rewriting references to it
+    #[command(arg_required_else_help = true)]
+    Move {
+        /// Canonical address to move: a context or an artifact
+        old: String,
+        /// Canonical address to move it to, of the same shape
+        new: String,
+        /// Show what would change without writing
+        #[arg(long)]
+        dry_run: bool,
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(clap::Args)]

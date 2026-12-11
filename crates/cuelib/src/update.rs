@@ -575,7 +575,7 @@ pub(crate) fn lock(store: &Path) -> Result<File> {
     Ok(file)
 }
 
-fn write_atomic(path: &Path, text: &str) -> Result<()> {
+pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<()> {
     let dir = path.parent().context("target has no parent directory")?;
     let mut file = tempfile::NamedTempFile::new_in(dir)?;
     file.as_file()
