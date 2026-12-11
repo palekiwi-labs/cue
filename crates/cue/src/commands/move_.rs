@@ -16,10 +16,14 @@ pub fn handle(
     if json {
         println!("{}", serde_json::to_string_pretty(&moved)?);
     } else {
-        let verb = if dry_run { "would move to" } else { "moved to" };
+        let (verb, rewrite) = if dry_run {
+            ("would move to", "would rewrite")
+        } else {
+            ("moved to", "rewrote")
+        };
         println!("{} {verb} {}", moved.moved.old, moved.moved.new);
         for address in &moved.moved.rewritten {
-            println!("  rewrote {address}");
+            println!("  {rewrite} {address}");
         }
     }
     if moved.moved.kind == cuelib::move_::Kind::Context {
