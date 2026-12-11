@@ -46,7 +46,8 @@ under a moved context, is rewritten store-wide; body text is not. A trace
 named by a log entry cannot leave its context, and log and tmp entries do
 not move on their own. `--dry-run` lists what would change, `--json`
 prints the result. A context move warns about local branches whose
-`cue-context` names the old context but never changes them. If a move
+`cue-context` names the old context but never changes them; a pin follows
+its context. If a move
 stops partway, the error lists the files already rewritten.
 
 ### Context activity

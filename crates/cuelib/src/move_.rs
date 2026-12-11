@@ -53,6 +53,13 @@ pub fn move_(store: &Path, old: &str, new: &str, dry_run: bool) -> Result<Move> 
     if old == new {
         bail!("source and target are the same address");
     }
+    if new
+        .as_str()
+        .split('/')
+        .any(|segment| segment.starts_with('.'))
+    {
+        bail!("{} has a hidden segment", new.as_str());
+    }
     let kind = match (old.is_context(), new.is_context()) {
         (true, true) => Kind::Context,
         (false, false) => Kind::Artifact,
@@ -133,6 +140,9 @@ pub fn move_(store: &Path, old: &str, new: &str, dry_run: bool) -> Result<Move> 
             )));
         }
         prune(store, from.parent());
+        if kind == Kind::Context {
+            move_pin(store, old.as_str(), new.as_str())?;
+        }
     }
 
     Ok(Move {
@@ -154,6 +164,7 @@ fn check_context(store: &Path, old: &Address, new: &Address) -> Result<(PathBuf,
     if to.exists() {
         bail!("{} already exists", new.as_str());
     }
+    check_parents(store, &to)?;
     Ok((store.join(old.as_str()), to))
 }
 
@@ -175,6 +186,14 @@ fn check_artifact(store: &Path, old: &Address, new: &Address) -> Result<(PathBuf
     if !from.is_file() {
         bail!("no {kind} at {}", old.as_str());
     }
+    let extension = |address: &Address| {
+        Path::new(address.as_str())
+            .extension()
+            .map(|ext| ext.to_os_string())
+    };
+    if extension(old) != extension(new) {
+        bail!("an artifact keeps its file extension: {}", new.as_str());
+    }
     let to = new.path(store);
     if to.exists() {
         bail!("{} already exists", new.as_str());
@@ -183,7 +202,37 @@ fn check_artifact(store: &Path, old: &Address, new: &Address) -> Result<(PathBuf
     if !store.join(context).join("context.md").is_file() {
         bail!("no context at {context}");
     }
+    check_parents(store, &to)?;
     Ok((from, to))
+}
+
+fn move_pin(store: &Path, old: &str, new: &str) -> Result<()> {
+    let pins = store.join(".state").join("pins");
+    let from = pins.join(old);
+    if !from.is_file() {
+        return Ok(());
+    }
+    let to = pins.join(new);
+    if let Some(dir) = to.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::rename(&from, &to).context("could not move the pin of the context")?;
+    prune(&pins, from.parent());
+    Ok(())
+}
+
+fn check_parents(store: &Path, to: &Path) -> Result<()> {
+    let mut dir = to.parent();
+    while let Some(path) = dir {
+        if path == store {
+            break;
+        }
+        if path.exists() && !path.is_dir() {
+            bail!("{} is a file, not a directory", path.display());
+        }
+        dir = path.parent();
+    }
+    Ok(())
 }
 
 fn context_of(address: &str) -> &str {
@@ -217,23 +266,18 @@ fn rewrite_frontmatter(text: &str, map: &dyn Fn(&str) -> Option<String>) -> Resu
     {
         text = frontmatter::set(&text, "parent", &serde_yaml::Value::from(new))?;
     }
-    let refs: Option<Vec<String>> = match mapping.get("refs") {
-        Some(serde_yaml::Value::Sequence(items)) => Some(
-            items
-                .iter()
-                .filter_map(|item| item.as_str())
-                .map(String::from)
-                .collect(),
-        ),
-        Some(serde_yaml::Value::String(item)) => Some(vec![item.clone()]),
+    let refs: Option<Vec<serde_yaml::Value>> = match mapping.get("refs") {
+        Some(serde_yaml::Value::Sequence(items)) => Some(items.clone()),
+        Some(item @ serde_yaml::Value::String(_)) => Some(vec![item.clone()]),
         _ => None,
     };
+    let renamed = |item: &serde_yaml::Value| item.as_str().and_then(map);
     if let Some(refs) = refs
-        && refs.iter().any(|item| map(item).is_some())
+        && refs.iter().any(|item| renamed(item).is_some())
     {
         let list = refs
             .iter()
-            .map(|item| serde_yaml::Value::from(map(item).unwrap_or_else(|| item.clone())))
+            .map(|item| renamed(item).map_or_else(|| item.clone(), serde_yaml::Value::from))
             .collect();
         text = frontmatter::set(&text, "refs", &serde_yaml::Value::Sequence(list))?;
     }
@@ -434,6 +478,27 @@ mod tests {
     }
 
     #[test]
+    fn a_pin_follows_its_context() {
+        let store = Store::new();
+        store.write(&format!(".state/pins/{CTX}"), "");
+        move_(store.path(), CTX, "n/s/ctx2", false).unwrap();
+        assert!(!store.exists(&format!(".state/pins/{CTX}")));
+        assert!(!store.exists(".state/pins/o"));
+        assert!(store.exists(".state/pins/n/s/ctx2"));
+    }
+
+    #[test]
+    fn non_string_refs_are_kept() {
+        let store = Store::new();
+        store.write(PLAN, &format!("---\nrefs:\n- {TASK}\n- 7\n---\n"));
+        move_(store.path(), TASK, "o/r/ctx/task/t2.md", false).unwrap();
+        assert_eq!(
+            store.read(PLAN),
+            "---\nrefs:\n- o/r/ctx/task/t2.md\n- 7\n---\n"
+        );
+    }
+
+    #[test]
     fn invalid_moves_are_refused() {
         let store = Store::new();
         let cases = [
@@ -444,6 +509,9 @@ mod tests {
             (TASK, "o/r/missing/task/t.md", "no context at o/r/missing"),
             (LOG, "o/r/ctx/log/2.json", "log entries cannot be moved"),
             (TASK, "o/r/ctx/task/t.md", "same address"),
+            (TASK, "o/r/ctx/task/t", "file extension"),
+            (TASK, "o/r/ctx/task/t.md/x.md", "not a directory"),
+            (CTX, "o/.state/ctx", "hidden segment"),
         ];
         for (old, new, message) in cases {
             let err = move_(store.path(), old, new, false).unwrap_err();
