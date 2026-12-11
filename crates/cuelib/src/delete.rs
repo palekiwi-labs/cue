@@ -4,7 +4,7 @@ use anyhow::{Context as _, Result, bail};
 use serde::Serialize;
 use std::path::Path;
 
-use crate::artifact::{collect_files, extract_frontmatter_yaml};
+use crate::links::{self, Field};
 use crate::update::{Address, lock};
 
 const TYPES: &[&str] = &[
@@ -82,88 +82,22 @@ pub fn delete(store: &Path, address: &str, dry_run: bool) -> Result<Deletion> {
 fn inbound(store: &Path, target: &str) -> Result<(Vec<Link>, Vec<String>)> {
     let mut links = Vec::new();
     let mut warnings = Vec::new();
-    let mut files = Vec::new();
-    for entry in std::fs::read_dir(store)? {
-        let path = entry?.path();
-        let hidden = path
-            .file_name()
-            .is_some_and(|name| name.to_string_lossy().starts_with('.'));
-        if path.is_dir() && !hidden {
-            files.extend(collect_files(&path)?);
-        }
-    }
-    files.sort();
-    for file in files {
-        let Ok(relative) = file.strip_prefix(store) else {
-            continue;
-        };
-        let from = relative.to_string_lossy().to_string();
-        if from == target {
+    for link in links::scan(store)? {
+        if link.value != target || link.from == target {
             continue;
         }
-        let segments: Vec<&str> = from.split('/').collect();
-        let kind = segments.get(3).copied();
-        let json = from.ends_with(".json");
-        match kind {
-            Some("log") if json => {
-                if read_json(&file).and_then(|value| value.get("trace").cloned())
-                    == Some(serde_json::Value::from(target))
-                {
-                    warnings.push(from);
+        match link.field {
+            Field::Trace => warnings.push(link.from),
+            field => {
+                let entry = Link {
+                    from: link.from,
+                    field: field.as_str(),
+                };
+                if !links.contains(&entry) {
+                    links.push(entry);
                 }
             }
-            Some("review") if json => {
-                if let Some(value) = read_json(&file) {
-                    let refs = value
-                        .get("refs")
-                        .and_then(|refs| refs.as_array())
-                        .is_some_and(|refs| refs.iter().any(|item| item == target));
-                    push(
-                        &mut links,
-                        &from,
-                        value.get("parent") == Some(&target.into()),
-                        refs,
-                    );
-                }
-            }
-            Some("bin" | "tmp") => {}
-            _ if from.ends_with(".md") => {
-                let mapping = extract_frontmatter_yaml(&file)
-                    .and_then(|yaml| serde_yaml::from_str::<serde_yaml::Mapping>(&yaml).ok());
-                if let Some(mapping) = mapping {
-                    let parent = mapping.get("parent").and_then(|v| v.as_str()) == Some(target);
-                    let refs = match mapping.get("refs") {
-                        Some(serde_yaml::Value::Sequence(items)) => {
-                            items.iter().any(|item| item.as_str() == Some(target))
-                        }
-                        Some(serde_yaml::Value::String(item)) => item == target,
-                        _ => false,
-                    };
-                    let from = from.strip_suffix("/context.md").unwrap_or(&from);
-                    push(&mut links, from, parent, refs);
-                }
-            }
-            _ => {}
         }
     }
     Ok((links, warnings))
-}
-
-fn push(links: &mut Vec<Link>, from: &str, parent: bool, refs: bool) {
-    if parent {
-        links.push(Link {
-            from: from.to_string(),
-            field: "parent",
-        });
-    }
-    if refs {
-        links.push(Link {
-            from: from.to_string(),
-            field: "refs",
-        });
-    }
-}
-
-fn read_json(path: &Path) -> Option<serde_json::Value> {
-    serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
