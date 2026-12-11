@@ -1,10 +1,10 @@
 [workspace]
 members = [
     "crates/cue",
+    "crates/cue-agent",
     "crates/cuelib",
     "crates/acuity-schema",
     "crates/acuity-api",
     "crates/acuity",
-    "crates/curator",
 ]
 resolver = "2"

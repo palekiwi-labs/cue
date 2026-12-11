@@ -1,9 +1,10 @@
+pub mod activity;
 pub mod add;
-pub mod config;
 pub mod context;
-pub mod init;
+pub mod delete;
 pub mod list;
 pub mod log;
-pub mod project;
+pub mod move_;
+pub mod render;
 pub mod status;
-pub mod switch;
+pub mod update;

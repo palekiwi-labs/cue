@@ -29,6 +29,9 @@
           rustc = rustToolchain;
         };
 
+        # Cargo.toml is the source of truth for the cue package version.
+        cueCargo = pkgs.lib.importTOML ./crates/cue/Cargo.toml;
+
         common = {
           version = "0.1.0";
           src = pkgs.lib.cleanSource ./.;
@@ -56,6 +59,7 @@
 
         packages.cue = rustPlatform.buildRustPackage (common // {
           pname = "cue";
+          version = cueCargo.package.version;
           cargoBuildFlags = [ "-p" "cue" ];
           meta = common.meta // {
             description =
@@ -64,12 +68,13 @@
           };
         });
 
-        packages.curator = rustPlatform.buildRustPackage (common // {
-          pname = "curator";
-          cargoBuildFlags = [ "-p" "curator" ];
+        packages.cue-agent = rustPlatform.buildRustPackage (common // {
+          pname = "cue-agent";
+          cargoBuildFlags = [ "-p" "cue-agent" ];
           meta = common.meta // {
-            description = "curator: TUI for the cue memory system";
-            mainProgram = "curator";
+            description =
+              "cue-agent: named-agent delegation runner for the cue ecosystem";
+            mainProgram = "cue-agent";
           };
         });
 
