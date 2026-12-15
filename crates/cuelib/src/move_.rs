@@ -10,7 +10,9 @@ use crate::frontmatter;
 use crate::links::{self, Field, Link};
 use crate::update::{Address, lock, write_atomic};
 
-const MOVABLE: &[&str] = &["task", "plan", "note", "spec", "trace", "review", "bin"];
+const MOVABLE: &[&str] = &[
+    "task", "plan", "note", "spec", "trace", "review", "bin", "tmp",
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -172,7 +174,6 @@ fn check_artifact(store: &Path, old: &Address, new: &Address) -> Result<(PathBuf
     let kind = old.artifact_type().unwrap_or_default();
     match kind {
         "log" => bail!("log entries cannot be moved"),
-        "tmp" => bail!("tmp artifacts cannot be moved"),
         kind if !MOVABLE.contains(&kind) => bail!("unknown artifact type '{kind}'"),
         _ => {}
     }
@@ -191,7 +192,7 @@ fn check_artifact(store: &Path, old: &Address, new: &Address) -> Result<(PathBuf
             .extension()
             .map(|ext| ext.to_os_string())
     };
-    if extension(old) != extension(new) {
+    if kind != "tmp" && extension(old) != extension(new) {
         bail!("an artifact keeps its file extension: {}", new.as_str());
     }
     let to = new.path(store);
@@ -485,6 +486,21 @@ mod tests {
         assert!(!store.exists(&format!(".state/pins/{CTX}")));
         assert!(!store.exists(".state/pins/o"));
         assert!(store.exists(".state/pins/n/s/ctx2"));
+    }
+
+    #[test]
+    fn a_tmp_file_moves_freely() {
+        let store = Store::new();
+        store.write("o/r/ctx/tmp/1-abc/a.txt", "x");
+        move_(
+            store.path(),
+            "o/r/ctx/tmp/1-abc/a.txt",
+            "o/r/ctx/tmp/b.diff",
+            false,
+        )
+        .unwrap();
+        assert!(!store.exists("o/r/ctx/tmp/1-abc/a.txt"));
+        assert_eq!(store.read("o/r/ctx/tmp/b.diff"), "x");
     }
 
     #[test]
