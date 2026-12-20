@@ -14,7 +14,7 @@ fn plant(store: &Path, scope: &str, slug: &str, parent: Option<&str>) {
         .unwrap_or_default();
     std::fs::write(
         dir.join("context.md"),
-        format!("---\nkind: work\ncreated_at: 1\n{parent}---\n"),
+        format!("---\ncreated_at: 1\n{parent}---\n"),
     )
     .expect("Failed to write context.md");
 }
@@ -91,7 +91,7 @@ fn tree_nests_by_parent_and_roots_unresolved_and_self_parents() -> anyhow::Resul
     assert_eq!(tree["diagnostics"], serde_json::json!([]));
     // A node is a context list row plus children.
     let program = &tree["roots"][1];
-    assert_eq!(program["kind"], "work");
+    assert_eq!(program["created_at"], 1);
     assert_eq!(program["pinned"], false);
     Ok(())
 }

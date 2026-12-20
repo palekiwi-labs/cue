@@ -20,10 +20,6 @@ use crate::frontmatter;
 pub const STATUSES: &[&str] = &["open", "in-progress", "complete", "closed"];
 /// Values accepted for `priority`.
 pub const PRIORITIES: &[&str] = &["critical", "high", "normal", "low"];
-/// Values accepted for a context's `kind`.
-pub const KINDS: &[&str] = &["work", "coord", "reference"];
-/// Values accepted for a context's `mode`.
-pub const MODES: &[&str] = &["research", "design", "build", "review", "learn"];
 
 const ADDRESS_FORM: &str = "(<org>/<repo>/<context> or <org>/<repo>/<context>/<type>/<name>)";
 
@@ -34,8 +30,6 @@ pub enum Field {
     Status,
     Priority,
     Description,
-    Kind,
-    Mode,
     Parent,
     Refs,
 }
@@ -48,8 +42,6 @@ impl Field {
             Self::Status => "status",
             Self::Priority => "priority",
             Self::Description => "description",
-            Self::Kind => "kind",
-            Self::Mode => "mode",
             Self::Parent => "parent",
             Self::Refs => "refs",
         }
@@ -60,8 +52,6 @@ impl Field {
         match self {
             Self::Status => Some(STATUSES),
             Self::Priority => Some(PRIORITIES),
-            Self::Kind => Some(KINDS),
-            Self::Mode => Some(MODES),
             _ => None,
         }
     }
@@ -90,7 +80,7 @@ impl Target {
     pub fn fields(self) -> &'static [Field] {
         use Field::*;
         match self {
-            Self::Context => &[Title, Description, Kind, Mode, Parent, Refs],
+            Self::Context => &[Title, Description, Parent, Refs],
             Self::Task => &[Title, Status, Priority, Parent, Refs],
             Self::Plan | Self::Note => &[Title, Status, Parent, Refs],
         }
@@ -225,8 +215,6 @@ pub struct Request {
     pub status: Option<String>,
     pub priority: Option<String>,
     pub description: Option<String>,
-    pub kind: Option<String>,
-    pub mode: Option<String>,
     pub parent: Option<Parent>,
     pub refs: Refs,
 }
@@ -238,8 +226,6 @@ impl Request {
             (Field::Status, &self.status),
             (Field::Priority, &self.priority),
             (Field::Description, &self.description),
-            (Field::Kind, &self.kind),
-            (Field::Mode, &self.mode),
         ]
         .into_iter()
         .filter_map(|(field, value)| value.as_deref().map(|value| (field, value)))
@@ -597,13 +583,10 @@ mod tests {
     impl Store {
         fn new() -> Self {
             let store = Self(TempDir::new().unwrap());
-            store.write(
-                "a/b/ctx/context.md",
-                "---\nkind: work\ncreated_at: 1\n---\n",
-            );
+            store.write("a/b/ctx/context.md", "---\ntitle: T\ncreated_at: 1\n---\n");
             store.write(
                 "a/b/other/context.md",
-                "---\nkind: work\nparent: a/b/ctx\n---\n",
+                "---\ntitle: T\nparent: a/b/ctx\n---\n",
             );
             store.write(
                 "a/b/ctx/task/foo.md",
@@ -952,7 +935,7 @@ mod tests {
             mutation.changes,
             vec![change("parent", Some("a/b/ctx"), None)]
         );
-        assert_eq!(store.read("a/b/other/context.md"), "---\nkind: work\n---\n");
+        assert_eq!(store.read("a/b/other/context.md"), "---\ntitle: T\n---\n");
     }
 
     #[test]

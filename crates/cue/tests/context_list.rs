@@ -34,8 +34,7 @@ fn plant_log_entry(context_dir: &Path, timestamp: u64) {
 }
 
 /// Plant a context whose metadata cannot be parsed, so any listing that
-/// enumerates it fails. `kind` and `created_at` are required, so omitting
-/// them is enough.
+/// enumerates it fails. `created_at` is required, so omitting it is enough.
 fn plant_unreadable_context(scope_dir: &Path, slug: &str) {
     let context_dir = scope_dir.join(slug);
     std::fs::create_dir_all(&context_dir).expect("Failed to create context dir");
@@ -77,10 +76,6 @@ fn context_list_json_reports_central_context_metadata() -> anyhow::Result<()> {
             "release",
             "--title",
             "Release cue",
-            "--kind",
-            "coord",
-            "--mode",
-            "build",
             "--description",
             "Coordinate the release",
             "--parent",
@@ -115,8 +110,6 @@ fn context_list_json_reports_central_context_metadata() -> anyhow::Result<()> {
     assert_eq!(context["context"], "release");
     assert_eq!(context["scope"], "acme/widgets");
     assert_eq!(context["title"], "Release cue");
-    assert_eq!(context["kind"], "coord");
-    assert_eq!(context["mode"], "build");
     assert_eq!(context["description"], "Coordinate the release");
     assert!(context["created_at"].as_u64().is_some());
     assert_eq!(context["parent"], "acme/widgets/roadmap");
@@ -343,10 +336,7 @@ fn context_list_scope_store_skips_store_internal_state() -> anyhow::Result<()> {
     // state: only skipping dot-directories keeps it out of the listing.
     let decoy = env.cue_store().join(".state/decoy/scope/imposter");
     std::fs::create_dir_all(&decoy)?;
-    std::fs::write(
-        decoy.join("context.md"),
-        "---\nkind: work\ncreated_at: 1\n---\n",
-    )?;
+    std::fs::write(decoy.join("context.md"), "---\ncreated_at: 1\n---\n")?;
 
     env.command()
         .args(["context", "list", "--scope", "store"])
@@ -743,9 +733,7 @@ fn context_list_json_fields_are_unchanged_by_selection() -> anyhow::Result<()> {
                 "context",
                 "created_at",
                 "description",
-                "kind",
                 "last_logged_at",
-                "mode",
                 "parent",
                 "path",
                 "pinned",
@@ -1206,10 +1194,6 @@ fn context_list_pinned_json_reports_full_rows() -> anyhow::Result<()> {
             "release",
             "--title",
             "Release cue",
-            "--kind",
-            "coord",
-            "--mode",
-            "build",
             "--description",
             "Coordinate the release",
         ])
@@ -1231,8 +1215,6 @@ fn context_list_pinned_json_reports_full_rows() -> anyhow::Result<()> {
     assert_eq!(context["context"], "release");
     assert_eq!(context["scope"], "acme/widgets");
     assert_eq!(context["title"], "Release cue");
-    assert_eq!(context["kind"], "coord");
-    assert_eq!(context["mode"], "build");
     assert_eq!(context["description"], "Coordinate the release");
     assert_eq!(context["last_logged_at"], 1_700_000_000_u64);
     assert_eq!(
@@ -1259,9 +1241,7 @@ fn context_list_pinned_json_reports_full_rows() -> anyhow::Result<()> {
             "context",
             "created_at",
             "description",
-            "kind",
             "last_logged_at",
-            "mode",
             "parent",
             "path",
             "pinned",
@@ -1677,14 +1657,22 @@ fn context_list_filter_selects_direct_children_across_scopes() -> anyhow::Result
 fn context_list_filters_plain_output_on_every_predicate() {
     let env = helpers::TestEnv::new();
     env.setup_repo_with_origin();
-    for (slug, kind, mode) in [
+    for (slug, title, description) in [
         ("alpha", "work", "build"),
         ("beta", "work", "review"),
         ("gamma", "coord", "build"),
         ("delta", "work", "build"),
     ] {
         env.command()
-            .args(["context", "create", slug, "--kind", kind, "--mode", mode])
+            .args([
+                "context",
+                "create",
+                slug,
+                "--title",
+                title,
+                "--description",
+                description,
+            ])
             .assert()
             .success();
     }
@@ -1694,9 +1682,9 @@ fn context_list_filters_plain_output_on_every_predicate() {
             "context",
             "list",
             "--filter",
-            "kind=work",
+            "title=work",
             "--filter",
-            "mode=build",
+            "description=build",
         ])
         .assert()
         .success()
@@ -1719,7 +1707,7 @@ fn context_list_filter_treats_absent_metadata_as_no_value() {
             "context",
             "create",
             "described",
-            "--mode",
+            "--description",
             "review",
             "--title",
             "Quarterly release review",
@@ -1728,13 +1716,13 @@ fn context_list_filter_treats_absent_metadata_as_no_value() {
         .success();
 
     env.command()
-        .args(["context", "list", "--filter", "mode=review"])
+        .args(["context", "list", "--filter", "description=review"])
         .assert()
         .success()
         .stdout("acme/widgets/described\n");
 
     env.command()
-        .args(["context", "list", "--filter", "mode!=review"])
+        .args(["context", "list", "--filter", "description!=review"])
         .assert()
         .success()
         .stdout("acme/widgets/bare\n");
@@ -1758,7 +1746,7 @@ fn context_list_rejects_an_unparseable_filter() {
         .success();
 
     env.command()
-        .args(["context", "list", "--filter", "kindwork"])
+        .args(["context", "list", "--filter", "titlework"])
         .assert()
         .failure()
         .stderr(predicate::str::contains("=, !=, ~="));
@@ -1777,14 +1765,14 @@ fn context_list_rejects_an_unparseable_filter() {
 fn context_list_filters_before_applying_the_limit() {
     let env = helpers::TestEnv::new();
     env.setup_repo_with_origin();
-    for (slug, kind) in [
+    for (slug, title) in [
         ("alpha", "work"),
         ("beta", "work"),
         ("gamma", "coord"),
         ("omega", "coord"),
     ] {
         env.command()
-            .args(["context", "create", slug, "--kind", kind])
+            .args(["context", "create", slug, "--title", title])
             .assert()
             .success();
     }
@@ -1792,7 +1780,7 @@ fn context_list_filters_before_applying_the_limit() {
     // Both matches sort behind two non-matching contexts, so a limit of one
     // over the unfiltered listing would report nothing.
     env.command()
-        .args(["context", "list", "--filter", "kind=coord", "--limit", "1"])
+        .args(["context", "list", "--filter", "title=coord", "--limit", "1"])
         .assert()
         .success()
         .stdout("acme/widgets/gamma\n");
@@ -1804,9 +1792,9 @@ fn context_list_filters_before_applying_the_limit() {
 fn context_list_filters_the_pinned_working_set() -> anyhow::Result<()> {
     let env = helpers::TestEnv::new();
     env.setup_repo_with_origin();
-    for (slug, kind) in [("alpha", "work"), ("beta", "reference"), ("gamma", "work")] {
+    for (slug, title) in [("alpha", "work"), ("beta", "reference"), ("gamma", "work")] {
         env.command()
-            .args(["context", "create", slug, "--kind", kind])
+            .args(["context", "create", slug, "--title", title])
             .assert()
             .success();
     }
@@ -1820,7 +1808,7 @@ fn context_list_filters_the_pinned_working_set() -> anyhow::Result<()> {
     // gamma matches the filter but is unpinned; beta is pinned but does not
     // match.
     env.command()
-        .args(["context", "list", "--pinned", "--filter", "kind=work"])
+        .args(["context", "list", "--pinned", "--filter", "title=work"])
         .assert()
         .success()
         .stdout("acme/widgets/alpha\n");
@@ -1833,7 +1821,7 @@ fn context_list_filters_the_pinned_working_set() -> anyhow::Result<()> {
             "--pinned",
             "--json",
             "--filter",
-            "kind=work",
+            "title=work",
         ],
     )?;
     assert_eq!(contexts.len(), 1);
@@ -1849,9 +1837,9 @@ fn context_list_filters_the_pinned_working_set() -> anyhow::Result<()> {
 fn context_list_orders_filtered_contexts_by_recency() {
     let env = helpers::TestEnv::new();
     env.setup_repo_with_origin();
-    for (slug, kind) in [("alpha", "work"), ("beta", "work"), ("gamma", "reference")] {
+    for (slug, title) in [("alpha", "work"), ("beta", "work"), ("gamma", "reference")] {
         env.command()
-            .args(["context", "create", slug, "--kind", kind])
+            .args(["context", "create", slug, "--title", title])
             .assert()
             .success();
     }
@@ -1865,7 +1853,7 @@ fn context_list_orders_filtered_contexts_by_recency() {
             "context",
             "list",
             "--filter",
-            "kind=work",
+            "title=work",
             "--sort",
             "recency",
         ])

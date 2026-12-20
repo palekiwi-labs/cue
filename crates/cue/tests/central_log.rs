@@ -256,7 +256,11 @@ fn log_add_reports_traces_outside_the_repository_scope() {
         .success();
     let other_context = env.cue_store().join("acme/other/release");
     std::fs::create_dir_all(other_context.join("trace")).unwrap();
-    std::fs::write(other_context.join("context.md"), "---\nkind: work\n---\n").unwrap();
+    std::fs::write(
+        other_context.join("context.md"),
+        "---\ncreated_at: 1\n---\n",
+    )
+    .unwrap();
     std::fs::write(other_context.join("trace/evidence.md"), "evidence").unwrap();
 
     env.command()

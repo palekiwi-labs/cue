@@ -174,7 +174,7 @@ fn plant_foreign_context(env: &helpers::TestEnv, scope: &str, slug: &str) -> any
     std::fs::create_dir_all(context_dir.join("spec"))?;
     std::fs::write(
         context_dir.join("context.md"),
-        "---\ntitle: Foreign\nkind: work\ncreated_at: 1\n---\n",
+        "---\ntitle: Foreign\ncreated_at: 1\n---\n",
     )?;
     std::fs::write(context_dir.join("spec/index.md"), "Foreign spec\n")?;
     Ok(())

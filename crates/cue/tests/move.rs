@@ -19,7 +19,11 @@ fn read(env: &helpers::TestEnv, address: &str) -> String {
 
 fn fixture() -> helpers::TestEnv {
     let env = helpers::TestEnv::new();
-    write(&env, &format!("{CTX}/context.md"), "---\nkind: work\n---\n");
+    write(
+        &env,
+        &format!("{CTX}/context.md"),
+        "---\ncreated_at: 1\n---\n",
+    );
     write(
         &env,
         &format!("{CHILD}/context.md"),

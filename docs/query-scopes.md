@@ -41,7 +41,7 @@ Named pin queries omit scopes existing only in pin state, whereas built-in
 `store` continues to report all pins, including stale ones.
 
 ```sh
-cue context list --scope team --filter kind=work
+cue context list --scope team --filter "title~=release"
 cue context list --scope team --pinned --limit 10
 cue context pins --scope team
 ```

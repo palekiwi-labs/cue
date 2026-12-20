@@ -26,7 +26,7 @@ fn fixture() -> helpers::TestEnv {
     write(
         &env,
         &format!("{CTX}/context.md"),
-        "---\nkind: coord\n---\n",
+        "---\ncreated_at: 1\n---\n",
     );
     write(
         &env,

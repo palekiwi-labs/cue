@@ -103,11 +103,7 @@ fn exclusions_subtract_from_positive_union_regardless_of_order() {
     for address in ["acme/one/alpha", "acme/two/beta", "other/project/gamma"] {
         let dir = env.cue_store().join(address);
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(
-            dir.join("context.md"),
-            "---\nkind: work\ncreated_at: 1\n---\n",
-        )
-        .unwrap();
+        std::fs::write(dir.join("context.md"), "---\ncreated_at: 1\n---\n").unwrap();
         env.command()
             .args(["context", "pin", address])
             .assert()
@@ -239,9 +235,9 @@ fn unmatched_and_unknown_defaults_are_distinct() {
 fn named_pinned_listing_filters_before_limit_without_reading_unpinned_contexts() {
     let env = helpers::TestEnv::new();
     env.setup_repo_with_origin();
-    for (slug, kind) in [("alpha", "work"), ("beta", "coord"), ("gamma", "coord")] {
+    for (slug, title) in [("alpha", "work"), ("beta", "coord"), ("gamma", "coord")] {
         env.command()
-            .args(["context", "create", slug, "--kind", kind])
+            .args(["context", "create", slug, "--title", title])
             .assert()
             .success();
         env.command()
@@ -265,7 +261,7 @@ fn named_pinned_listing_filters_before_limit_without_reading_unpinned_contexts()
             "list",
             "--pinned",
             "--filter",
-            "kind=coord",
+            "title=coord",
             "--limit",
             "1",
         ])
@@ -384,11 +380,7 @@ fn named_scope_unions_existing_scopes_without_duplicates() {
     ] {
         let dir = env.cue_store().join(address);
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(
-            dir.join("context.md"),
-            "---\nkind: work\ncreated_at: 1\n---\n",
-        )
-        .unwrap();
+        std::fs::write(dir.join("context.md"), "---\ncreated_at: 1\n---\n").unwrap();
         env.command()
             .args(["context", "pin", address])
             .assert()

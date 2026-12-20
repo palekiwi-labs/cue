@@ -14,9 +14,6 @@ mod tree;
 struct NewContextMetadata<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     title: Option<&'a str>,
-    kind: &'static str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    mode: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     description: Option<&'a str>,
     created_at: u64,
@@ -28,8 +25,6 @@ struct NewContextMetadata<'a> {
 
 struct NewContextOptions<'a> {
     title: Option<&'a str>,
-    kind: &'static str,
-    mode: Option<&'static str>,
     description: Option<&'a str>,
     parent: Option<&'a str>,
     refs: &'a [String],
@@ -38,8 +33,6 @@ struct NewContextOptions<'a> {
 #[derive(Deserialize)]
 struct StoredContextMetadata {
     title: Option<String>,
-    kind: String,
-    mode: Option<String>,
     description: Option<String>,
     created_at: u64,
     archived_at: Option<u64>,
@@ -53,8 +46,6 @@ struct ContextListEntry {
     context: String,
     scope: String,
     title: Option<String>,
-    kind: String,
-    mode: Option<String>,
     description: Option<String>,
     created_at: u64,
     /// When the operator archived the context; null when it is not archived.
@@ -94,16 +85,12 @@ pub fn handle(
         ContextCommands::Create {
             name,
             title,
-            kind,
-            mode,
             description,
             parent,
             refs,
         } => {
             let options = NewContextOptions {
                 title: title.as_deref(),
-                kind: kind.as_str(),
-                mode: mode.map(|mode| mode.as_str()),
                 description: description.as_deref(),
                 parent: parent.as_deref(),
                 refs: &refs,
@@ -825,8 +812,6 @@ fn read_context_entry(
         context: context.to_string(),
         scope: scope.to_string(),
         title: metadata.title,
-        kind: metadata.kind,
-        mode: metadata.mode,
         description: metadata.description,
         created_at: metadata.created_at,
         archived_at: metadata.archived_at,
@@ -864,8 +849,6 @@ fn handle_create(
 
     let metadata = NewContextMetadata {
         title: options.title,
-        kind: options.kind,
-        mode: options.mode,
         description: options.description,
         created_at: SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
         parent: options.parent,

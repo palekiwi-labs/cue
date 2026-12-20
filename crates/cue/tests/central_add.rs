@@ -520,7 +520,7 @@ fn plant_guest_context(env: &helpers::TestEnv) -> anyhow::Result<()> {
     std::fs::create_dir_all(&guest)?;
     std::fs::write(
         guest.join("context.md"),
-        "---\ntitle: Foreign\nkind: work\ncreated_at: 1\n---\n",
+        "---\ntitle: Foreign\ncreated_at: 1\n---\n",
     )?;
     Ok(())
 }

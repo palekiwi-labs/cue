@@ -165,12 +165,6 @@ pub struct UpdateArgs {
     /// New description (context)
     #[arg(long)]
     pub description: Option<String>,
-    /// New kind (context): work, coord, reference
-    #[arg(long, value_parser = cuelib::update::KINDS.to_vec())]
-    pub kind: Option<String>,
-    /// New mode (context): research, design, build, review, learn
-    #[arg(long, value_parser = cuelib::update::MODES.to_vec())]
-    pub mode: Option<String>,
     /// Canonical address of the new parent
     #[arg(long)]
     pub parent: Option<String>,
@@ -206,12 +200,6 @@ pub enum ContextCommands {
         /// Presentation name
         #[arg(long)]
         title: Option<String>,
-        /// What ends this context
-        #[arg(long, value_enum, default_value = "work")]
-        kind: ContextKind,
-        /// Advisory session mode
-        #[arg(long, value_enum)]
-        mode: Option<ContextMode>,
         /// One-line listing description
         #[arg(long)]
         description: Option<String>,
@@ -246,8 +234,6 @@ pub enum ContextCommands {
         /// nested keys. Filtering is applied before --sort and --limit.
         ///
         /// Examples:
-        ///   --filter kind=coord
-        ///   --filter "mode!=review"
         ///   --filter "title~=release"
         ///   --filter parent=acme/widgets/program
         #[arg(long = "filter", value_name = "EXPR", verbatim_doc_comment)]
@@ -337,44 +323,6 @@ pub enum ContextCommands {
 pub enum ContextSort {
     /// Newest log entry first; contexts with no log entry last
     Recency,
-}
-
-#[derive(Clone, Copy, clap::ValueEnum)]
-pub enum ContextKind {
-    Work,
-    Coord,
-    Reference,
-}
-
-impl ContextKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Work => "work",
-            Self::Coord => "coord",
-            Self::Reference => "reference",
-        }
-    }
-}
-
-#[derive(Clone, Copy, clap::ValueEnum)]
-pub enum ContextMode {
-    Research,
-    Design,
-    Build,
-    Review,
-    Learn,
-}
-
-impl ContextMode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Research => "research",
-            Self::Design => "design",
-            Self::Build => "build",
-            Self::Review => "review",
-            Self::Learn => "learn",
-        }
-    }
 }
 
 #[derive(Subcommand)]

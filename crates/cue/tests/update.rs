@@ -31,19 +31,19 @@ fn fixture() -> helpers::TestEnv {
     write(
         &env,
         &format!("{CTX}/context.md"),
-        "---\ntitle: Mutation API work\nkind: coord\nmode: design\n\
+        "---\ntitle: Mutation API work\ndescription: Old\n\
 parent: palekiwi/palekiwi/session-events\ncreated_at: 1\n---\nbriefing\n",
     );
     write(
         &env,
         &format!("{CHILD}/context.md"),
-        "---\nkind: work\nparent: palekiwi-labs/cue/mutation-api\ncreated_at: 1\n---\n",
+        "---\nparent: palekiwi-labs/cue/mutation-api\ncreated_at: 1\n---\n",
     );
     for context in [HOOKS, INBOX, "palekiwi/palekiwi/session-events"] {
         write(
             &env,
             &format!("{context}/context.md"),
-            "---\nkind: work\n---\n",
+            "---\ncreated_at: 1\n---\n",
         );
     }
     write(&env, FOO, FOO_TEXT);
@@ -191,11 +191,14 @@ fn a_context_is_reparented() {
 }
 
 #[test]
-fn context_mode_and_title_change() {
+fn context_description_and_title_change() {
     let env = fixture();
-    stdout(&env, &[CTX, "--mode", "build", "--title", "Mutation API"]);
+    stdout(
+        &env,
+        &[CTX, "--description", "New", "--title", "Mutation API"],
+    );
     let text = read(&env, &format!("{CTX}/context.md"));
-    assert!(text.starts_with("---\ntitle: Mutation API\nkind: coord\nmode: build\n"));
+    assert!(text.starts_with("---\ntitle: Mutation API\ndescription: New\n"));
     assert!(text.ends_with("---\nbriefing\n"));
 }
 

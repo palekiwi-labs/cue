@@ -212,18 +212,6 @@ fn archiving_twice_keeps_the_first_stamp_and_unarchiving_twice_is_harmless() {
 }
 
 #[test]
-fn any_kind_can_be_archived() {
-    let env = helpers::TestEnv::new();
-    env.setup_repo_with_origin();
-    create(&env, &["codebase", "--kind", "reference"]);
-    env.command()
-        .args(["context", "archive", "codebase"])
-        .assert()
-        .success();
-    assert!(read_record(&env, "codebase").contains("\narchived_at: "));
-}
-
-#[test]
 fn each_context_is_processed_and_any_failure_fails_the_command() {
     let env = helpers::TestEnv::new();
     env.setup_repo_with_origin();

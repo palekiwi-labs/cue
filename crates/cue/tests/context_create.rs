@@ -26,9 +26,8 @@ fn context_create_writes_a_context_record_to_the_central_store() -> anyhow::Resu
         .expect("context.md should contain YAML frontmatter");
     let metadata: Value = serde_yaml::from_str(frontmatter)?;
 
-    assert_eq!(metadata["kind"], "work");
     assert!(metadata["created_at"].as_u64().is_some());
-    assert_eq!(metadata.as_mapping().map(|fields| fields.len()), Some(2));
+    assert_eq!(metadata.as_mapping().map(|fields| fields.len()), Some(1));
     assert!(!env.root().join(".cue").exists());
 
     Ok(())
@@ -57,47 +56,18 @@ fn context_create_honors_global_store_flag() -> anyhow::Result<()> {
 }
 
 #[test]
-fn context_create_accepts_a_context_kind() -> anyhow::Result<()> {
+fn context_create_rejects_kind_and_mode() {
     let env = helpers::TestEnv::new();
     env.setup_repo_with_origin();
 
-    env.command()
-        .args([
-            "context",
-            "create",
-            "architecture-notes",
-            "--kind",
-            "reference",
-        ])
-        .assert()
-        .success();
-
-    let content = std::fs::read_to_string(
-        env.cue_store()
-            .join("acme/widgets/architecture-notes/context.md"),
-    )?;
-    assert!(content.contains("kind: reference\n"));
-
-    Ok(())
-}
-
-#[test]
-fn context_create_accepts_an_advisory_mode() -> anyhow::Result<()> {
-    let env = helpers::TestEnv::new();
-    env.setup_repo_with_origin();
-
-    env.command()
-        .args(["context", "create", "implementation", "--mode", "build"])
-        .assert()
-        .success();
-
-    let content = std::fs::read_to_string(
-        env.cue_store()
-            .join("acme/widgets/implementation/context.md"),
-    )?;
-    assert!(content.contains("mode: build\n"));
-
-    Ok(())
+    for flag in [["--kind", "work"], ["--mode", "build"]] {
+        env.command()
+            .args(["context", "create", "spike"])
+            .args(flag)
+            .assert()
+            .failure();
+    }
+    assert!(!env.cue_store().join("acme/widgets/spike").exists());
 }
 
 #[test]
@@ -140,7 +110,7 @@ fn context_create_accepts_relationship_metadata() -> anyhow::Result<()> {
     // `cue context create` path from this checkout.
     let foreign = env.cue_store().join("other/project/context");
     std::fs::create_dir_all(&foreign)?;
-    std::fs::write(foreign.join("context.md"), "---\nkind: work\n---\n")?;
+    std::fs::write(foreign.join("context.md"), "---\ncreated_at: 1\n---\n")?;
 
     env.command()
         .args([

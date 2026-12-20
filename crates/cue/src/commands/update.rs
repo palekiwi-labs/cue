@@ -16,8 +16,6 @@ pub fn handle(args: UpdateArgs, store_root: Option<&Path>) -> anyhow::Result<()>
         status: args.status,
         priority: args.priority,
         description: args.description,
-        kind: args.kind,
-        mode: args.mode,
         parent,
         refs,
     };
