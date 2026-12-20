@@ -130,24 +130,21 @@ pub fn handle(
             sort,
             filters,
         } => {
-            let contexts = select_contexts(
+            let (contexts, subtree) = select_contexts(
                 cwd,
                 store_root,
                 ContextSelection {
                     pinned,
                     archived,
                     scope,
-                    root: None,
+                    root,
                     filters,
                     membership: json,
                     activity: json || sort == Some(ContextSort::Recency),
                 },
             )?;
-            let root = root
-                .map(|selector| cuelib::head::resolve_selector(&selector)?.address(cwd))
-                .transpose()?;
             let recency = sort == Some(ContextSort::Recency);
-            let tree = tree::build(contexts, root.as_deref(), recency)?;
+            let tree = tree::build(contexts, subtree.as_ref(), recency);
             tree::print(&tree, json)
         }
         ContextCommands::Pin { context } => handle_pin(cwd, &context, store_root),
@@ -577,7 +574,7 @@ fn handle_list(
         limit,
     } = options;
     let recency = sort == Some(ContextSort::Recency);
-    let mut contexts = select_contexts(
+    let (mut contexts, _) = select_contexts(
         cwd,
         store_root,
         ContextSelection {
@@ -641,7 +638,7 @@ fn select_contexts(
     cwd: &Path,
     store_root: Option<&Path>,
     selection: ContextSelection,
-) -> anyhow::Result<Vec<ContextListEntry>> {
+) -> anyhow::Result<(Vec<ContextListEntry>, Option<root::Subtree>)> {
     let ContextSelection {
         pinned,
         archived,
@@ -727,7 +724,7 @@ fn select_contexts(
     if membership {
         mark_pinned(&mut contexts, &pins);
     }
-    Ok(contexts)
+    Ok((contexts, members))
 }
 
 /// Record which listed contexts are in the working set.

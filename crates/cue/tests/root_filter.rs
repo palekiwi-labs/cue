@@ -68,3 +68,35 @@ fn root_must_name_an_existing_context() {
             .failure();
     }
 }
+
+fn tree_lines(env: &helpers::TestEnv, args: &[&str]) -> String {
+    let output = env
+        .command()
+        .args(["context", "tree"])
+        .args(args)
+        .assert()
+        .success();
+    String::from_utf8(output.get_output().stdout.clone()).unwrap()
+}
+
+#[test]
+fn tree_root_bridges_hidden_middles_to_the_nearest_shown_ancestor() {
+    let env = fixture();
+    assert_eq!(
+        tree_lines(&env, &["--root", "home/top/program"]),
+        "home/top/program\n└─ acme/widgets/leaf\n"
+    );
+    assert_eq!(
+        tree_lines(&env, &["--root", "home/top/program", "--archived"]),
+        "home/top/program\n└─ acme/widgets/mid\n   └─ acme/widgets/leaf\n"
+    );
+}
+
+#[test]
+fn tree_root_hidden_itself_promotes_its_shown_descendants() {
+    let env = fixture();
+    assert_eq!(
+        tree_lines(&env, &["--root", "acme/widgets/mid"]),
+        "acme/widgets/leaf\n"
+    );
+}

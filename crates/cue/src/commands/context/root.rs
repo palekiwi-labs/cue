@@ -10,7 +10,7 @@ use super::{entry_name, is_store_internal, read_optional_dir, scope_dirs};
 use anyhow::{Context as _, bail};
 use cuelib::artifact::extract_frontmatter_yaml;
 use serde::Deserialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::Path;
 
 #[derive(Deserialize)]
@@ -32,10 +32,40 @@ fn ensure_context(address: &str, store_root: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Every context address in the subtree under `root`, the root included.
-pub(crate) fn members(store_root: &Path, root: &str) -> anyhow::Result<HashSet<String>> {
-    let mut addresses = Vec::new();
-    let mut parents = Vec::new();
+/// The contexts under a root, each mapped to its parent inside the subtree
+/// (`None` for the root itself), cycles already broken.
+pub(crate) struct Subtree {
+    parent_of: HashMap<String, Option<String>>,
+    /// Cycles the root belongs to; no cycle lies below it once broken.
+    pub(super) cycles: Vec<super::tree::Diagnostic>,
+}
+
+impl Subtree {
+    pub(crate) fn contains(&self, address: &str) -> bool {
+        self.parent_of.contains_key(address)
+    }
+
+    /// The nearest ancestor of `address` that `shown` accepts, walking
+    /// through members a listing left out.
+    pub(crate) fn nearest_shown(
+        &self,
+        address: &str,
+        shown: impl Fn(&str) -> bool,
+    ) -> Option<String> {
+        let mut current = self.parent_of.get(address)?.as_deref();
+        while let Some(ancestor) = current {
+            if shown(ancestor) {
+                return Some(ancestor.to_string());
+            }
+            current = self.parent_of.get(ancestor)?.as_deref();
+        }
+        None
+    }
+}
+
+/// Every context in the subtree under `root`, the root included.
+pub(crate) fn members(store_root: &Path, root: &str) -> anyhow::Result<Subtree> {
+    let mut contexts = Vec::new();
     for (scope, scope_dir) in scope_dirs(store_root)? {
         if is_store_internal(&scope) {
             continue;
@@ -54,10 +84,14 @@ pub(crate) fn members(store_root: &Path, root: &str) -> anyhow::Result<HashSet<S
             let metadata: ParentOnly = serde_yaml::from_str(&frontmatter).with_context(|| {
                 format!("invalid context metadata at {}", context_path.display())
             })?;
-            addresses.push(format!("{scope}/{}", entry_name(&context_dir)?));
-            parents.push(metadata.parent);
+            contexts.push((
+                format!("{scope}/{}", entry_name(&context_dir)?),
+                metadata.parent,
+            ));
         }
     }
+    contexts.sort();
+    let (addresses, parents): (Vec<String>, Vec<Option<String>>) = contexts.into_iter().unzip();
 
     let index: HashMap<&str, usize> = addresses
         .iter()
@@ -74,8 +108,9 @@ pub(crate) fn members(store_root: &Path, root: &str) -> anyhow::Result<HashSet<S
                 .filter(|&parent| parent != i)
         })
         .collect();
-    super::tree::break_cycles(&mut parent_of, &addresses);
+    let mut cycles = super::tree::break_cycles(&mut parent_of, &addresses);
 
+    let root_address = root;
     let Some(&root) = index.get(root) else {
         bail!("root context {root} does not exist in the store");
     };
@@ -100,9 +135,15 @@ pub(crate) fn members(store_root: &Path, root: &str) -> anyhow::Result<HashSet<S
             reaches[i] = Some(found);
         }
     }
-    Ok(addresses
-        .into_iter()
-        .zip(reaches)
-        .filter_map(|(address, reaches)| reaches.unwrap_or(false).then_some(address))
-        .collect())
+    let parent_of = (0..addresses.len())
+        .filter(|&i| reaches[i] == Some(true))
+        .map(|i| {
+            let parent = (i != root)
+                .then(|| parent_of[i].map(|parent| addresses[parent].clone()))
+                .flatten();
+            (addresses[i].clone(), parent)
+        })
+        .collect();
+    cycles.retain(|cycle| cycle.contains(root_address));
+    Ok(Subtree { parent_of, cycles })
 }

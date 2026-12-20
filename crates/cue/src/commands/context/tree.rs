@@ -5,6 +5,7 @@
 //! `refs` never shape the tree.
 
 use super::ContextListEntry;
+use super::root::Subtree;
 use serde::Serialize;
 use std::cmp::Reverse;
 use std::collections::HashMap;
@@ -16,10 +17,16 @@ pub(super) struct Node {
     children: Vec<Node>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub(super) struct Diagnostic {
     kind: &'static str,
     contexts: Vec<String>,
+}
+
+impl Diagnostic {
+    pub(super) fn contains(&self, address: &str) -> bool {
+        self.contexts.iter().any(|c| c == address)
+    }
 }
 
 #[derive(Serialize)]
@@ -37,11 +44,15 @@ fn address(entry: &ContextListEntry) -> String {
 /// A cycle is an illegal state, but one bad edge must not break a picker:
 /// every member of a cycle loses its parent edge and stands as a root, and the
 /// cycle is reported as a diagnostic.
+///
+/// Under a root, `subtree` links each context to its nearest listed
+/// ancestor, so contexts the listing left out do not detach their
+/// descendants, and only a cycle containing the root is reported.
 pub(super) fn build(
     contexts: Vec<ContextListEntry>,
-    root: Option<&str>,
+    subtree: Option<&Subtree>,
     recency: bool,
-) -> anyhow::Result<Tree> {
+) -> Tree {
     let addresses: Vec<String> = contexts.iter().map(address).collect();
     let index: HashMap<&str, usize> = addresses
         .iter()
@@ -53,10 +64,14 @@ pub(super) fn build(
         .iter()
         .enumerate()
         .map(|(i, entry)| {
-            entry
-                .parent
-                .as_deref()
-                .and_then(|parent| index.get(parent).copied())
+            let parent = match subtree {
+                Some(subtree) => {
+                    subtree.nearest_shown(&addresses[i], |address| index.contains_key(address))
+                }
+                None => entry.parent.clone(),
+            };
+            parent
+                .and_then(|parent| index.get(parent.as_str()).copied())
                 .filter(|&parent| parent != i)
         })
         .collect();
@@ -85,15 +100,8 @@ pub(super) fn build(
         }
     }
 
-    if let Some(root) = root {
-        let selected = index.get(root).copied().ok_or_else(|| {
-            anyhow::anyhow!("root context {root} is not among the selected contexts")
-        })?;
-        roots = vec![selected];
-        // Cycle members all stand as roots, so no cycle lies inside the
-        // subtree below a root that is not itself a member: only a cycle
-        // containing the root concerns the narrowed result.
-        diagnostics.retain(|diagnostic| diagnostic.contexts.iter().any(|c| c == root));
+    if let Some(subtree) = subtree {
+        diagnostics = subtree.cycles.clone();
     }
 
     let mut entries: Vec<Option<ContextListEntry>> = contexts.into_iter().map(Some).collect();
@@ -101,7 +109,7 @@ pub(super) fn build(
         .into_iter()
         .map(|i| assemble(i, &children, &mut entries))
         .collect();
-    Ok(Tree { roots, diagnostics })
+    Tree { roots, diagnostics }
 }
 
 /// Detect every cycle, drop its members' parent edges, and report it.

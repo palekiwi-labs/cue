@@ -307,7 +307,8 @@ fn unarchive_accepts_an_address_and_tree_root_respects_archival() {
     env.command()
         .args(["context", "tree", "--root", "program"])
         .assert()
-        .failure();
+        .success()
+        .stdout("acme/widgets/child\n");
     env.command()
         .args(["context", "tree", "--root", "program", "--archived"])
         .assert()
@@ -320,5 +321,6 @@ fn unarchive_accepts_an_address_and_tree_root_respects_archival() {
     env.command()
         .args(["context", "tree", "--root", "program"])
         .assert()
-        .success();
+        .success()
+        .stdout("acme/widgets/program\n└─ acme/widgets/child\n");
 }

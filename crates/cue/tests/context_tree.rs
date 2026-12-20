@@ -246,7 +246,7 @@ fn tree_root_inside_pinned_keeps_only_pinned_descendants() -> anyhow::Result<()>
 }
 
 #[test]
-fn tree_root_excluded_by_filter_is_an_error() {
+fn tree_root_excluded_by_filter_promotes_its_shown_descendants() {
     let env = helpers::TestEnv::new();
     env.setup_repo_with_origin();
     let store = env.cue_store();
@@ -260,8 +260,13 @@ fn tree_root_excluded_by_filter_is_an_error() {
     env.command()
         .args(["context", "tree", "--pinned", "--root", "program"])
         .assert()
+        .success()
+        .stdout("acme/widgets/child\n");
+    env.command()
+        .args(["context", "tree", "--root", "missing"])
+        .assert()
         .failure()
-        .stderr(predicate::str::contains("acme/widgets/program"));
+        .stderr(predicate::str::contains("acme/widgets/missing"));
 }
 
 #[test]
