@@ -80,6 +80,9 @@ pub enum Commands {
         /// (defaults to config, then repo)
         #[arg(long, value_name = "SCOPE", conflicts_with = "context")]
         scope: Option<String>,
+        /// Include archived contexts in a scope listing
+        #[arg(long)]
+        archived: bool,
         /// Filter by artifact type; repeat to match any selected type
         #[arg(short = 't', long = "type")]
         cue_types: Vec<String>,

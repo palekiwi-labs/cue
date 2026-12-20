@@ -687,3 +687,32 @@ fn list_by_type_walks_only_that_type_directory() {
         "acme/widgets/release/task/ship.md",
     ));
 }
+
+#[test]
+fn list_skips_archived_contexts_unless_asked_or_addressed() {
+    let env = helpers::TestEnv::new();
+    seed_context(&env, "acme/widgets", "release", "ship.md");
+    seed_context(&env, "acme/widgets", "old", "stale.md");
+    std::fs::write(
+        env.cue_store().join("acme/widgets/old/context.md"),
+        "---\ntitle: T\narchived_at: 1\n---\n",
+    )
+    .unwrap();
+
+    env.command()
+        .args(["list", "--scope", "store"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("release/task/ship.md"))
+        .stdout(predicate::str::contains("old/task/stale.md").not());
+    env.command()
+        .args(["list", "--scope", "store", "--archived"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("old/task/stale.md"));
+    env.command()
+        .args(["list", "--context", "acme/widgets/old"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("old/task/stale.md"));
+}

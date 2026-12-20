@@ -207,6 +207,7 @@ pub struct ListOptions {
     /// narrows it.
     pub context: Option<String>,
     pub scope: Option<String>,
+    pub archived: bool,
     pub cue_types: Vec<String>,
     pub json: bool,
     pub frontmatter: bool,
@@ -218,6 +219,7 @@ pub fn list(root: &Path, opts: ListOptions) -> Result<Vec<CueFile>> {
     let ListOptions {
         context,
         scope,
+        archived,
         cue_types,
         frontmatter,
         store_root,
@@ -256,7 +258,7 @@ pub fn list(root: &Path, opts: ListOptions) -> Result<Vec<CueFile>> {
     let mut paths = Vec::new();
     for scope in &scopes {
         let store_dir = store.join(scope);
-        for path in resolve_central_scan_paths(&store_dir, slug.as_deref(), &cue_types)? {
+        for path in resolve_central_scan_paths(&store_dir, slug.as_deref(), &cue_types, archived)? {
             paths.push((scope, store_dir.clone(), path));
         }
     }
@@ -315,26 +317,31 @@ fn resolve_central_scan_paths(
     store_dir: &Path,
     context: Option<&str>,
     cue_types: &[String],
+    archived: bool,
 ) -> Result<Vec<PathBuf>> {
-    let scan_dir = if let Some(context) = context {
-        store_dir.join(context)
-    } else {
-        store_dir.to_path_buf()
-    };
-    if cue_types.is_empty() {
-        return collect_files(&scan_dir);
-    }
     let contexts = match context {
-        Some(_) => vec![scan_dir],
-        None => cuelib::artifact::collect_dirs(&scan_dir)?,
+        Some(context) => vec![store_dir.join(context)],
+        None => cuelib::artifact::collect_dirs(store_dir)?
+            .into_iter()
+            .filter(|dir| archived || !is_archived(dir))
+            .collect(),
     };
     let mut paths = Vec::new();
     for context_dir in contexts {
+        if cue_types.is_empty() {
+            paths.extend(collect_files(&context_dir)?);
+        }
         for cue_type in cue_types {
             paths.extend(collect_files(&context_dir.join(cue_type))?);
         }
     }
     Ok(paths)
+}
+
+fn is_archived(context_dir: &Path) -> bool {
+    extract_frontmatter_yaml(&context_dir.join("context.md"))
+        .and_then(|yaml| serde_yaml::from_str::<serde_yaml::Value>(&yaml).ok())
+        .is_some_and(|metadata| metadata.get("archived_at").is_some_and(|v| !v.is_null()))
 }
 
 // ── Unit tests ────────────────────────────────────────────────────────────────
