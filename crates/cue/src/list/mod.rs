@@ -248,7 +248,7 @@ pub fn list(root: &Path, opts: ListOptions) -> Result<Vec<CueFile>> {
                 None => crate::commands::context::scope_dirs(&store)?
                     .into_iter()
                     .map(|(scope, _)| scope)
-                    .filter(|scope| !scope.starts_with('.'))
+                    .filter(|scope| !crate::commands::context::is_store_internal(scope))
                     .collect(),
             }
         }
@@ -256,6 +256,9 @@ pub fn list(root: &Path, opts: ListOptions) -> Result<Vec<CueFile>> {
     let slug = selected.map(|resolved| resolved.slug);
 
     let mut paths = Vec::new();
+    let mut cue_types = cue_types;
+    cue_types.sort();
+    cue_types.dedup();
     for scope in &scopes {
         let store_dir = store.join(scope);
         for path in resolve_central_scan_paths(&store_dir, slug.as_deref(), &cue_types, archived)? {
@@ -264,8 +267,8 @@ pub fn list(root: &Path, opts: ListOptions) -> Result<Vec<CueFile>> {
     }
     paths.sort_by(|left, right| left.2.cmp(&right.2));
 
-    // 4. Read each address once, then reuse the type it resolves to for the
-    //    type filter, for metadata decoding, and for the emitted row.
+    // Read each address once, then reuse the type it resolves to for the
+    // type filter, for metadata decoding, and for the emitted row.
     let rows: Vec<CueFile> = paths
         .into_iter()
         .filter_map(|(scope, store_dir, path)| {

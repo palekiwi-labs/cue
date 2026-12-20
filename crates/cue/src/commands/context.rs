@@ -312,7 +312,7 @@ pub(crate) fn query_scope_prefixes(
     match name {
         "repo" => Ok(Some(vec![scope_prefix(cwd)?])),
         "store" => Ok(None),
-        name if name.split('/').count() == 2 => {
+        name if is_literal_scope(name) => {
             if !store_root.join(name).is_dir() {
                 anyhow::bail!("unknown query scope '{name}': no such scope in the store");
             }
@@ -322,6 +322,23 @@ pub(crate) fn query_scope_prefixes(
             "unknown query scope '{name}': expected repo, store, or a configured name"
         ),
     }
+}
+
+/// Whether `name` is an `<org>/<repo>` scope: two segments, none empty
+/// or dot-named.
+fn is_literal_scope(name: &str) -> bool {
+    let segments: Vec<&str> = name.split('/').collect();
+    segments.len() == 2
+        && segments
+            .iter()
+            .all(|segment| !segment.is_empty() && !segment.starts_with('.'))
+}
+
+/// Whether a directory directly below the store root is store-internal
+/// state such as `.state`, never a repository scope: an origin-derived
+/// scope cannot be dot-named.
+pub(crate) fn is_store_internal(scope: &str) -> bool {
+    scope.starts_with('.')
 }
 
 /// The current repository scope, as the `<org>/<repo>` prefix of an address.
@@ -651,11 +668,7 @@ fn select_contexts(
         match prefix.as_deref() {
             None => {
                 for (scope, scope_dir) in scope_dirs(&store_root)? {
-                    // Directly below the store root, a dot-named directory is
-                    // store-internal state such as `.state`, never a
-                    // repository scope: an origin-derived scope cannot be
-                    // dot-named.
-                    if scope.starts_with('.') {
+                    if is_store_internal(&scope) {
                         continue;
                     }
                     collect_scope_contexts(&scope_dir, &scope, &keep, &mut contexts)?;

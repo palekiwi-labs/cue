@@ -84,7 +84,11 @@ pub enum Commands {
         #[arg(long)]
         archived: bool,
         /// Filter by artifact type; repeat to match any selected type
-        #[arg(short = 't', long = "type")]
+        #[arg(
+            short = 't',
+            long = "type",
+            value_parser = ["task", "spec", "plan", "note", "trace", "bin", "review", "tmp"]
+        )]
         cue_types: Vec<String>,
         /// Output as JSON
         #[arg(short = 'j', long)]

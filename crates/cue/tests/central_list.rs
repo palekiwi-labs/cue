@@ -674,6 +674,8 @@ fn list_by_type_walks_only_that_type_directory() {
     use std::os::unix::fs::PermissionsExt;
     let env = helpers::TestEnv::new();
     seed_context(&env, "acme/widgets", "release", "ship.md");
+    // An unreadable log/ fails any walk of the whole context tree, so
+    // success proves only task/ was opened.
     let log = env.cue_store().join("acme/widgets/release/log");
     std::fs::create_dir_all(&log).unwrap();
     std::fs::set_permissions(&log, std::fs::Permissions::from_mode(0o000)).unwrap();
@@ -715,4 +717,46 @@ fn list_skips_archived_contexts_unless_asked_or_addressed() {
         .assert()
         .success()
         .stdout(predicate::str::contains("old/task/stale.md"));
+}
+
+#[test]
+fn list_repeated_type_lists_each_artifact_once() {
+    let env = helpers::TestEnv::new();
+    seed_context(&env, "acme/widgets", "release", "ship.md");
+
+    let output = env
+        .command()
+        .args([
+            "list", "--scope", "store", "-t", "task", "-t", "task", "--json",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let rows: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    assert_eq!(rows.as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn list_rejects_unknown_type() {
+    let env = helpers::TestEnv::new();
+    env.command()
+        .args(["list", "--scope", "store", "-t", "../task"])
+        .assert()
+        .failure();
+}
+
+#[test]
+fn list_rejects_scope_with_dot_segments() {
+    let env = helpers::TestEnv::new();
+    seed_context(&env, "acme/widgets", "release", "ship.md");
+    std::fs::create_dir_all(env.cue_store().join(".state/x")).unwrap();
+    for scope in ["../acme", "acme/..", ".state/x"] {
+        env.command()
+            .args(["list", "--scope", scope])
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("unknown query scope"));
+    }
 }
