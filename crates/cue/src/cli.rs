@@ -224,6 +224,9 @@ pub enum ContextCommands {
         /// Canonical address of the parent context
         #[arg(long)]
         parent: Option<String>,
+        /// Ignore $CUE_ROOT: create without a parent unless --parent is given
+        #[arg(long)]
+        no_root: bool,
         /// Canonical address of a related context or artifact
         #[arg(long = "ref")]
         refs: Vec<String>,

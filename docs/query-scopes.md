@@ -82,8 +82,8 @@ command narrowed by it prints `root: <address>` on stderr. `--no-root`
 ignores it for one command; `--root` and `--no-root` together are an
 error. An active root makes the default scope `store`; an explicit
 `--scope` still applies. `cue context create` without `--parent` takes
-`CUE_ROOT` as the parent and says so on stderr. No other command reads
-`CUE_ROOT`.
+`CUE_ROOT` as the parent and says so on stderr; `--no-root` creates it
+without a parent. No other command reads `CUE_ROOT`.
 
 ```sh
 cue list --root palekiwi/casm-home/spabreaks --type task

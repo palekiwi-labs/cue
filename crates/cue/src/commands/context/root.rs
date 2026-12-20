@@ -73,7 +73,7 @@ fn ensure_context(address: &str, store_root: &Path) -> anyhow::Result<()> {
 /// (`None` for the root itself), cycles already broken.
 pub(crate) struct Subtree {
     parent_of: HashMap<String, Option<String>>,
-    /// Cycles the root belongs to; no cycle lies below it once broken.
+    /// Cycles that include the root. Other cycles are broken but not reported.
     pub(super) cycles: Vec<super::tree::Diagnostic>,
 }
 
@@ -101,7 +101,7 @@ impl Subtree {
 }
 
 /// Every context in the subtree under `root`, the root included.
-pub(crate) fn members(store_root: &Path, root: &str) -> anyhow::Result<Subtree> {
+pub(crate) fn subtree(store_root: &Path, root: &str) -> anyhow::Result<Subtree> {
     let mut contexts = Vec::new();
     for (scope, scope_dir) in scope_dirs(store_root)? {
         if is_store_internal(&scope) {
@@ -135,7 +135,7 @@ pub(crate) fn members(store_root: &Path, root: &str) -> anyhow::Result<Subtree> 
         .enumerate()
         .map(|(i, address)| (address.as_str(), i))
         .collect();
-    let mut parent_of: Vec<Option<usize>> = parents
+    let mut parent_index: Vec<Option<usize>> = parents
         .iter()
         .enumerate()
         .map(|(i, parent)| {
@@ -145,14 +145,14 @@ pub(crate) fn members(store_root: &Path, root: &str) -> anyhow::Result<Subtree> 
                 .filter(|&parent| parent != i)
         })
         .collect();
-    let mut cycles = super::tree::break_cycles(&mut parent_of, &addresses);
+    let mut cycles = super::tree::break_cycles(&mut parent_index, &addresses);
 
-    let root_address = root;
-    let Some(&root) = index.get(root) else {
+    let Some(&root_index) = index.get(root) else {
         bail!("root context {root} does not exist in the store");
     };
+    // Each parent chain is walked once; `reaches` caches whether it ends at the root.
     let mut reaches: Vec<Option<bool>> = vec![None; addresses.len()];
-    reaches[root] = Some(true);
+    reaches[root_index] = Some(true);
     for start in 0..addresses.len() {
         let mut path = Vec::new();
         let mut current = Some(start);
@@ -163,7 +163,7 @@ pub(crate) fn members(store_root: &Path, root: &str) -> anyhow::Result<Subtree> 
                     Some(known) => break known,
                     None => {
                         path.push(i);
-                        current = parent_of[i];
+                        current = parent_index[i];
                     }
                 },
             }
@@ -175,12 +175,12 @@ pub(crate) fn members(store_root: &Path, root: &str) -> anyhow::Result<Subtree> 
     let parent_of = (0..addresses.len())
         .filter(|&i| reaches[i] == Some(true))
         .map(|i| {
-            let parent = (i != root)
-                .then(|| parent_of[i].map(|parent| addresses[parent].clone()))
+            let parent = (i != root_index)
+                .then(|| parent_index[i].map(|parent| addresses[parent].clone()))
                 .flatten();
             (addresses[i].clone(), parent)
         })
         .collect();
-    cycles.retain(|cycle| cycle.contains(root_address));
+    cycles.retain(|cycle| cycle.contains(root));
     Ok(Subtree { parent_of, cycles })
 }

@@ -28,6 +28,7 @@ struct NewContextOptions<'a> {
     title: Option<&'a str>,
     description: Option<&'a str>,
     parent: Option<&'a str>,
+    no_root: bool,
     refs: &'a [String],
 }
 
@@ -88,12 +89,14 @@ pub fn handle(
             title,
             description,
             parent,
+            no_root,
             refs,
         } => {
             let options = NewContextOptions {
                 title: title.as_deref(),
                 description: description.as_deref(),
                 parent: parent.as_deref(),
+                no_root,
                 refs: &refs,
             };
             handle_create(cwd, &name, options, store_root)
@@ -103,7 +106,7 @@ pub fn handle(
             pinned,
             archived,
             scope,
-            root,
+            root: root_selector,
             no_root,
             sort,
             filters,
@@ -115,7 +118,12 @@ pub fn handle(
                 pinned,
                 archived,
                 scope,
-                root: root::active(cwd, root.as_deref(), no_root, &store::root(store_root)?)?,
+                root: root::active(
+                    cwd,
+                    root_selector.as_deref(),
+                    no_root,
+                    &store::root(store_root)?,
+                )?,
                 sort,
                 filters,
                 limit,
@@ -127,12 +135,17 @@ pub fn handle(
             pinned,
             archived,
             scope,
-            root,
+            root: root_selector,
             no_root,
             sort,
             filters,
         } => {
-            let root = root::active(cwd, root.as_deref(), no_root, &store::root(store_root)?)?;
+            let root = root::active(
+                cwd,
+                root_selector.as_deref(),
+                no_root,
+                &store::root(store_root)?,
+            )?;
             let (contexts, subtree) = select_contexts(
                 cwd,
                 store_root,
@@ -652,10 +665,11 @@ fn select_contexts(
         activity,
     } = selection;
     let store_root = store::root(store_root)?;
-    let members = root
-        .map(|address| root::members(&store_root, &address))
+    let subtree = root
+        .map(|address| root::subtree(&store_root, &address))
         .transpose()?;
-    let scope = match (&members, scope) {
+    // A subtree can span scopes, so an active root searches the whole store.
+    let scope = match (&subtree, scope) {
         (Some(_), None) => Some("store".to_string()),
         (_, scope) => scope,
     };
@@ -700,8 +714,8 @@ fn select_contexts(
         }
     }
 
-    if let Some(members) = &members {
-        contexts.retain(|entry| members.contains(&format!("{}/{}", entry.scope, entry.context)));
+    if let Some(subtree) = &subtree {
+        contexts.retain(|entry| subtree.contains(&format!("{}/{}", entry.scope, entry.context)));
     }
 
     // Ordering by canonical address is deterministic and stable. Within one
@@ -724,7 +738,7 @@ fn select_contexts(
     if membership {
         mark_pinned(&mut contexts, &pins);
     }
-    Ok((contexts, members))
+    Ok((contexts, subtree))
 }
 
 /// Record which listed contexts are in the working set.
@@ -874,8 +888,8 @@ fn handle_create(
 
     let store_root = store::root(store_root)?;
     let root_parent = match options.parent {
-        Some(_) => None,
-        None => root::from_env(&store_root)?,
+        None if !options.no_root => root::from_env(&store_root)?,
+        _ => None,
     };
     let options = NewContextOptions {
         parent: options.parent.or(root_parent.as_deref()),

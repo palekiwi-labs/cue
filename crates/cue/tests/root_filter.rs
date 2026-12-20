@@ -144,6 +144,11 @@ fn list_root_returns_artifacts_of_member_contexts() {
         addresses,
         ["acme/widgets/leaf/task/b.md", "home/top/program/task/a.md"]
     );
+}
+
+#[test]
+fn list_root_conflicts_with_context() {
+    let env = fixture();
     env.command()
         .args([
             "list",
@@ -301,4 +306,32 @@ fn create_takes_its_parent_from_cue_root() {
     let record =
         std::fs::read_to_string(env.cue_store().join("acme/widgets/bare/context.md")).unwrap();
     assert!(!record.contains("parent:"), "{record}");
+}
+
+#[test]
+fn create_no_root_ignores_cue_root() {
+    let env = fixture();
+    env.setup_repo_with_origin();
+    env.command()
+        .env("CUE_ROOT", "home/top/program")
+        .args(["context", "create", "loose", "--no-root"])
+        .assert()
+        .success()
+        .stderr("");
+    let record =
+        std::fs::read_to_string(env.cue_store().join("acme/widgets/loose/context.md")).unwrap();
+    assert!(!record.contains("parent:"), "{record}");
+}
+
+#[test]
+fn create_fails_on_unknown_cue_root() {
+    let env = fixture();
+    env.setup_repo_with_origin();
+    env.command()
+        .env("CUE_ROOT", "nobody/nowhere/missing")
+        .args(["context", "create", "orphan"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("CUE_ROOT"));
+    assert!(!env.cue_store().join("acme/widgets/orphan").exists());
 }

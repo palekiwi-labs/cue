@@ -255,6 +255,7 @@ pub fn list(root: &Path, opts: ListOptions) -> Result<Vec<CueFile>> {
                 .into_owned(),
         }],
         None => {
+            // A subtree can span scopes, so an active root searches the whole store.
             let scope = match (&root_address, scope) {
                 (Some(_), None) => Some("store".to_string()),
                 (_, scope) => scope,
@@ -272,7 +273,7 @@ pub fn list(root: &Path, opts: ListOptions) -> Result<Vec<CueFile>> {
     let slug = selected.map(|resolved| resolved.slug);
     let subtree = root_address
         .as_deref()
-        .map(|address| crate::commands::context::root::members(&store, address))
+        .map(|address| crate::commands::context::root::subtree(&store, address))
         .transpose()?;
 
     let mut paths = Vec::new();
