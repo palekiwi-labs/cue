@@ -649,3 +649,22 @@ fn list_unknown_literal_scope_is_an_error() {
         .failure()
         .stderr(predicate::str::contains("acme/gadgets"));
 }
+
+#[test]
+fn list_rows_carry_canonical_addresses() -> anyhow::Result<()> {
+    let env = helpers::TestEnv::new();
+    seed_context(&env, "acme/widgets", "release", "ship.md");
+
+    let output = env
+        .command()
+        .args(["list", "--scope", "store", "--json"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let rows: serde_json::Value = serde_json::from_slice(&output)?;
+    assert_eq!(rows[0]["address"], "acme/widgets/release/task/ship.md");
+    assert_eq!(rows[0]["scope"], "acme/widgets");
+    Ok(())
+}
