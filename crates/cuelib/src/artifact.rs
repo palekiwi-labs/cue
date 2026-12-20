@@ -25,6 +25,21 @@ pub fn collect_files(dir: &Path) -> Result<Vec<PathBuf>> {
         .map(|paths| paths.into_iter().flatten().collect())
 }
 
+/// The immediate subdirectories of `dir`; empty when `dir` does not exist.
+pub fn collect_dirs(dir: &Path) -> Result<Vec<PathBuf>> {
+    if !dir.is_dir() {
+        return Ok(vec![]);
+    }
+    let mut dirs = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            dirs.push(path);
+        }
+    }
+    Ok(dirs)
+}
+
 /// Extract the YAML block between the opening and closing frontmatter fences.
 pub fn extract_frontmatter_yaml(path: &Path) -> Option<String> {
     let file = fs::File::open(path).ok()?;

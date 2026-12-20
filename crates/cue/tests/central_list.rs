@@ -668,3 +668,22 @@ fn list_rows_carry_canonical_addresses() -> anyhow::Result<()> {
     assert_eq!(rows[0]["scope"], "acme/widgets");
     Ok(())
 }
+
+#[test]
+fn list_by_type_walks_only_that_type_directory() {
+    use std::os::unix::fs::PermissionsExt;
+    let env = helpers::TestEnv::new();
+    seed_context(&env, "acme/widgets", "release", "ship.md");
+    let log = env.cue_store().join("acme/widgets/release/log");
+    std::fs::create_dir_all(&log).unwrap();
+    std::fs::set_permissions(&log, std::fs::Permissions::from_mode(0o000)).unwrap();
+
+    let result = env
+        .command()
+        .args(["list", "--scope", "store", "-t", "task"])
+        .assert();
+    std::fs::set_permissions(&log, std::fs::Permissions::from_mode(0o755)).unwrap();
+    result.success().stdout(predicate::str::contains(
+        "acme/widgets/release/task/ship.md",
+    ));
+}

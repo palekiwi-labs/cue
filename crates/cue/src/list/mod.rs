@@ -256,7 +256,7 @@ pub fn list(root: &Path, opts: ListOptions) -> Result<Vec<CueFile>> {
     let mut paths = Vec::new();
     for scope in &scopes {
         let store_dir = store.join(scope);
-        for path in resolve_central_scan_paths(&store_dir, slug.as_deref())? {
+        for path in resolve_central_scan_paths(&store_dir, slug.as_deref(), &cue_types)? {
             paths.push((scope, store_dir.clone(), path));
         }
     }
@@ -311,13 +311,30 @@ pub fn list(root: &Path, opts: ListOptions) -> Result<Vec<CueFile>> {
     Ok(rows)
 }
 
-fn resolve_central_scan_paths(store_dir: &Path, context: Option<&str>) -> Result<Vec<PathBuf>> {
+fn resolve_central_scan_paths(
+    store_dir: &Path,
+    context: Option<&str>,
+    cue_types: &[String],
+) -> Result<Vec<PathBuf>> {
     let scan_dir = if let Some(context) = context {
         store_dir.join(context)
     } else {
         store_dir.to_path_buf()
     };
-    collect_files(&scan_dir)
+    if cue_types.is_empty() {
+        return collect_files(&scan_dir);
+    }
+    let contexts = match context {
+        Some(_) => vec![scan_dir],
+        None => cuelib::artifact::collect_dirs(&scan_dir)?,
+    };
+    let mut paths = Vec::new();
+    for context_dir in contexts {
+        for cue_type in cue_types {
+            paths.extend(collect_files(&context_dir.join(cue_type))?);
+        }
+    }
+    Ok(paths)
 }
 
 // ── Unit tests ────────────────────────────────────────────────────────────────
