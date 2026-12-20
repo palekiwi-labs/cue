@@ -15,8 +15,6 @@ pub struct AddOptions {
     pub force: bool,
     pub context: Option<String>,
     pub store_root: Option<PathBuf>,
-    pub session_id: Option<String>,
-    pub harness: Option<String>,
 }
 
 /// Shared inputs locating a central artifact write: the repository, the
@@ -39,8 +37,6 @@ pub fn add(root: &Path, opts: AddOptions) -> Result<PathBuf> {
         force,
         context,
         store_root,
-        session_id,
-        harness,
     } = opts;
 
     let write = CentralWrite {
@@ -61,35 +57,6 @@ pub fn add(root: &Path, opts: AddOptions) -> Result<PathBuf> {
         "tmp" => add_central_tmp(write, frontmatter),
         _ => unreachable!("artifact types are constrained by clap"),
     }?;
-    let record = || -> Result<()> {
-        let store = store::root(store_root.as_deref())?;
-        let relative = path.strip_prefix(&store)?;
-        let context_path: PathBuf = relative.components().take(3).collect();
-        let details = serde_json::Map::from_iter([
-            (
-                "address".into(),
-                relative
-                    .components()
-                    .map(|component| component.as_os_str().to_string_lossy())
-                    .collect::<Vec<_>>()
-                    .join("/")
-                    .into(),
-            ),
-            ("type".into(), cue_type.into()),
-        ]);
-        crate::activity::record(
-            &store.join(context_path),
-            crate::activity::Kind::native(crate::activity::ARTIFACT_CREATED),
-            details,
-            session_id,
-            harness,
-            None,
-        )?;
-        Ok(())
-    };
-    if let Err(error) = record() {
-        eprintln!("Warning: artifact created but activity recording failed: {error:#}");
-    }
     if !replaced
         && let Ok(store) = store::root(store_root.as_deref())
         && let Some(address) = crate::hooks::address_of(&path, &store)

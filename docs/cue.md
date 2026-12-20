@@ -50,13 +50,6 @@ prints the result. A context move warns about local branches whose
 its context. If a move stops partway, the error lists the files already
 rewritten.
 
-### Context activity
-
-`cue activity add` and `cue activity list` record and inspect automatic context
-activity. Successful `cue add` calls emit native artifact events, with optional
-`--harness` and `--session-id` provenance. See [activity](activity.md) for the
-CLI, event contract, producer ownership, and synchronization guarantees.
-
 ### Lifecycle hooks
 
 Executable hooks in `$CUE_CONFIG_DIR/hooks/all.d/` run for every event;
