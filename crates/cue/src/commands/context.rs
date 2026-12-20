@@ -278,7 +278,7 @@ fn validate_pin_segment(value: &str, segment: &str) -> anyhow::Result<()> {
 
 /// Resolve once for both context and pin walks. None means the whole store;
 /// an empty set means no matching scopes, not an unrestricted query.
-fn query_scope_prefixes(
+pub(crate) fn query_scope_prefixes(
     cwd: &Path,
     scope: Option<&str>,
     store_root: &Path,
@@ -312,6 +312,12 @@ fn query_scope_prefixes(
     match name {
         "repo" => Ok(Some(vec![scope_prefix(cwd)?])),
         "store" => Ok(None),
+        name if name.split('/').count() == 2 => {
+            if !store_root.join(name).is_dir() {
+                anyhow::bail!("unknown query scope '{name}': no such scope in the store");
+            }
+            Ok(Some(vec![name.to_string()]))
+        }
         name => anyhow::bail!(
             "unknown query scope '{name}': expected repo, store, or a configured name"
         ),
@@ -440,7 +446,7 @@ fn collect_scope_pins(
 /// Joining the two directory levels is what yields an address, so entries
 /// without that shape are skipped rather than failing the walk. What counts as
 /// a scope at a given root is the caller's concern: this walks shape only.
-fn scope_dirs(root: &Path) -> anyhow::Result<Vec<(String, PathBuf)>> {
+pub(crate) fn scope_dirs(root: &Path) -> anyhow::Result<Vec<(String, PathBuf)>> {
     let mut scopes = Vec::new();
     for org in read_optional_dir(root)? {
         if !org.is_dir() {

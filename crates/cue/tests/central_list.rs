@@ -595,3 +595,57 @@ fn list_matches_any_repeated_artifact_type() -> anyhow::Result<()> {
 
     Ok(())
 }
+
+fn seed_context(env: &helpers::TestEnv, scope: &str, context: &str, task: &str) {
+    let dir = env.cue_store().join(scope).join(context);
+    std::fs::create_dir_all(dir.join("task")).unwrap();
+    std::fs::write(dir.join("context.md"), "---\ntitle: T\n---\n").unwrap();
+    std::fs::write(
+        dir.join("task").join(task),
+        "---\ntitle: T\nstatus: open\n---\n",
+    )
+    .unwrap();
+}
+
+#[test]
+fn list_store_scope_reads_every_scope_outside_a_repository() {
+    let env = helpers::TestEnv::new();
+    seed_context(&env, "acme/widgets", "release", "ship.md");
+    seed_context(&env, "other/tools", "infra", "patch.md");
+
+    env.command()
+        .args(["list", "--scope", "store", "-t", "task"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "acme/widgets/release/task/ship.md",
+        ))
+        .stdout(predicate::str::contains("other/tools/infra/task/patch.md"));
+}
+
+#[test]
+fn list_literal_scope_reads_that_scope_only() {
+    let env = helpers::TestEnv::new();
+    seed_context(&env, "acme/widgets", "release", "ship.md");
+    seed_context(&env, "other/tools", "infra", "patch.md");
+
+    env.command()
+        .env("CUE_CONTEXT", "acme/widgets/release")
+        .args(["list", "--scope", "other/tools"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("other/tools/infra/task/patch.md"))
+        .stdout(predicate::str::contains("acme/widgets").not());
+}
+
+#[test]
+fn list_unknown_literal_scope_is_an_error() {
+    let env = helpers::TestEnv::new();
+    seed_context(&env, "acme/widgets", "release", "ship.md");
+
+    env.command()
+        .args(["list", "--scope", "acme/gadgets"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("acme/gadgets"));
+}

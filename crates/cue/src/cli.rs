@@ -76,6 +76,10 @@ pub enum Commands {
         /// Narrow to one context, by slug or <org>/<repo>/<slug> address
         #[arg(long)]
         context: Option<String>,
+        /// Query repo, store, a configured name, or an <org>/<repo> scope
+        /// (defaults to config, then repo)
+        #[arg(long, value_name = "SCOPE", conflicts_with = "context")]
+        scope: Option<String>,
         /// Filter by artifact type; repeat to match any selected type
         #[arg(short = 't', long = "type")]
         cue_types: Vec<String>,

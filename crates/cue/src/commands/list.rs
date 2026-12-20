@@ -1,15 +1,11 @@
 pub use crate::list::ListOptions;
 
-use crate::git;
 use crate::list;
-use anyhow::{Context, Result};
+use anyhow::Result;
 use std::path::Path;
 
 pub fn handle(cwd: &Path, opts: ListOptions) -> Result<()> {
     let json_output = opts.json || opts.frontmatter;
-
-    // 1. Verify git repo
-    git::run_git(["rev-parse", "--git-dir"], cwd).context("Not in a git repository")?;
 
     // 2. Delegate to domain module
     let cue_files = list::list(cwd, opts)?;

@@ -204,6 +204,7 @@ pub struct ListOptions {
     /// An explicit context narrowing the listing; ambient selection never
     /// narrows it.
     pub context: Option<String>,
+    pub scope: Option<String>,
     pub cue_types: Vec<String>,
     pub json: bool,
     pub frontmatter: bool,
@@ -214,6 +215,7 @@ pub struct ListOptions {
 pub fn list(root: &Path, opts: ListOptions) -> Result<Vec<CueFile>> {
     let ListOptions {
         context,
+        scope,
         cue_types,
         frontmatter,
         store_root,
@@ -224,27 +226,42 @@ pub fn list(root: &Path, opts: ListOptions) -> Result<Vec<CueFile>> {
     // Parse metadata once when either filtering or outputting it requires it.
     let need_metadata = frontmatter || !filters.is_empty();
 
-    let active_context = context
+    let store = store::root(store_root.as_deref())?;
+    let scope_dirs: Vec<PathBuf> = match context.as_deref() {
+        Some(selector) => {
+            let resolved = cuelib::head::resolve_selector(selector)?;
+            vec![resolved.scope_dir(root, Some(&store))?]
+        }
+        None => {
+            match crate::commands::context::query_scope_prefixes(root, scope.as_deref(), &store)? {
+                Some(scopes) => scopes.iter().map(|scope| store.join(scope)).collect(),
+                None => crate::commands::context::scope_dirs(&store)?
+                    .into_iter()
+                    .filter(|(scope, _)| !scope.starts_with('.'))
+                    .map(|(_, dir)| dir)
+                    .collect(),
+            }
+        }
+    };
+    let slug = context
         .as_deref()
         .map(cuelib::head::resolve_selector)
-        .transpose()?;
-    let store_dir = match &active_context {
-        Some(resolved) => resolved.scope_dir(root, store_root.as_deref())?,
-        None => store::root(store_root.as_deref())?.join(store::repository_scope(root)?),
-    };
+        .transpose()?
+        .map(|resolved| resolved.slug);
 
-    // 2. Determine scan directory/directories
-    let mut paths =
-        resolve_central_scan_paths(&store_dir, active_context.as_ref().map(|r| r.slug.as_str()))?;
-
-    // 3. Sort
-    paths.sort();
+    let mut paths = Vec::new();
+    for store_dir in &scope_dirs {
+        for path in resolve_central_scan_paths(store_dir, slug.as_deref())? {
+            paths.push((store_dir.clone(), path));
+        }
+    }
+    paths.sort_by(|left, right| left.1.cmp(&right.1));
 
     // 4. Read each address once, then reuse the type it resolves to for the
     //    type filter, for metadata decoding, and for the emitted row.
     let rows: Vec<CueFile> = paths
         .into_iter()
-        .filter_map(|path| {
+        .filter_map(|(store_dir, path)| {
             let address = artifact_address(&path, &store_dir)?;
 
             if !cue_types.is_empty()

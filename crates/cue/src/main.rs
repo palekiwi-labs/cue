@@ -74,6 +74,7 @@ fn main() -> anyhow::Result<()> {
         }
         Commands::List {
             context,
+            scope,
             cue_types,
             json,
             frontmatter,
@@ -83,6 +84,7 @@ fn main() -> anyhow::Result<()> {
                 &cwd,
                 commands::list::ListOptions {
                     context,
+                    scope,
                     cue_types,
                     json,
                     frontmatter,
