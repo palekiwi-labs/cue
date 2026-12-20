@@ -18,11 +18,40 @@ struct ParentOnly {
     parent: Option<String>,
 }
 
-/// Resolve a `--root` value to the canonical address of an existing context.
-pub(crate) fn resolve(cwd: &Path, selector: &str, store_root: &Path) -> anyhow::Result<String> {
-    let address = cuelib::head::resolve_selector(selector)?.address(cwd)?;
-    ensure_context(&address, store_root)?;
-    Ok(address)
+/// The root a query narrows to: `--root`, else `$CUE_ROOT` unless
+/// `--no-root`, else none. A root taken from `$CUE_ROOT` is announced on
+/// stderr, since nothing on the command line shows it.
+pub(crate) fn active(
+    cwd: &Path,
+    flag: Option<&str>,
+    no_root: bool,
+    store_root: &Path,
+) -> anyhow::Result<Option<String>> {
+    if let Some(selector) = flag {
+        let address = cuelib::head::resolve_selector(selector)?.address(cwd)?;
+        ensure_context(&address, store_root)?;
+        return Ok(Some(address));
+    }
+    if no_root {
+        return Ok(None);
+    }
+    let Some(value) = std::env::var("CUE_ROOT")
+        .ok()
+        .filter(|value| !value.is_empty())
+    else {
+        return Ok(None);
+    };
+    let segments: Vec<&str> = value.split('/').collect();
+    if segments.len() != 3
+        || segments
+            .iter()
+            .any(|s| cuelib::head::validate_slug(s).is_err())
+    {
+        bail!("Invalid CUE_ROOT '{value}': expected a context address <org>/<repo>/<slug>");
+    }
+    ensure_context(&value, store_root).context("Invalid CUE_ROOT")?;
+    eprintln!("root: {value}");
+    Ok(Some(value))
 }
 
 fn ensure_context(address: &str, store_root: &Path) -> anyhow::Result<()> {

@@ -1,4 +1,5 @@
 mod helpers;
+use predicates::prelude::*;
 
 use std::path::Path;
 
@@ -153,4 +154,110 @@ fn list_root_returns_artifacts_of_member_contexts() {
         ])
         .assert()
         .failure();
+}
+
+#[test]
+fn cue_root_defaults_the_root_and_says_so_on_stderr() {
+    let env = fixture();
+    seed_task(&env, "acme/widgets/leaf", "b.md");
+    seed_task(&env, "other/repo/stray", "d.md");
+
+    env.command()
+        .env("CUE_ROOT", "home/top/program")
+        .args(["context", "list", "--json"])
+        .assert()
+        .success()
+        .stderr("root: home/top/program\n");
+    let output = env
+        .command()
+        .env("CUE_ROOT", "home/top/program")
+        .args(["context", "list"])
+        .assert()
+        .success();
+    assert_eq!(
+        String::from_utf8_lossy(&output.get_output().stdout),
+        "acme/widgets/leaf\nhome/top/program\n"
+    );
+    env.command()
+        .env("CUE_ROOT", "home/top/program")
+        .args(["context", "tree"])
+        .assert()
+        .success()
+        .stdout("home/top/program\n└─ acme/widgets/leaf\n")
+        .stderr("root: home/top/program\n");
+    env.command()
+        .env("CUE_ROOT", "home/top/program")
+        .args(["list", "-t", "task"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("leaf/task/b.md"))
+        .stdout(predicate::str::contains("stray").not())
+        .stderr("root: home/top/program\n");
+}
+
+#[test]
+fn no_root_widens_past_cue_root_and_conflicts_with_root() {
+    let env = fixture();
+    env.command()
+        .env("CUE_ROOT", "home/top/program")
+        .args(["context", "list", "--no-root", "--scope", "store"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("other/repo/stray"))
+        .stderr("");
+    for command in [&["context", "list"][..], &["context", "tree"], &["list"]] {
+        env.command()
+            .args(command)
+            .args(["--root", "home/top/program", "--no-root"])
+            .assert()
+            .failure();
+    }
+}
+
+#[test]
+fn explicit_root_overrides_cue_root_silently() {
+    let env = fixture();
+    env.command()
+        .env("CUE_ROOT", "home/top/program")
+        .args(["context", "list", "--root", "other/repo/stray"])
+        .assert()
+        .success()
+        .stdout("other/repo/stray\n")
+        .stderr("");
+}
+
+#[test]
+fn cue_root_must_be_an_existing_context_address() {
+    let env = fixture();
+    for value in ["program", "home/top/missing", "home/top/program/task/x.md"] {
+        env.command()
+            .env("CUE_ROOT", value)
+            .args(["context", "list"])
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("CUE_ROOT"));
+    }
+}
+
+#[test]
+fn cue_root_leaves_other_reads_alone() {
+    let env = fixture();
+    seed_task(&env, "other/repo/stray", "d.md");
+    env.command()
+        .env("CUE_ROOT", "home/top/program")
+        .args(["list", "--context", "other/repo/stray"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("stray/task/d.md"));
+}
+
+#[test]
+fn explicit_scope_narrows_an_active_root() {
+    let env = fixture();
+    env.command()
+        .env("CUE_ROOT", "home/top/program")
+        .args(["context", "list", "--scope", "acme/widgets"])
+        .assert()
+        .success()
+        .stdout("acme/widgets/leaf\n");
 }

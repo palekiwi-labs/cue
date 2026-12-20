@@ -84,6 +84,9 @@ pub enum Commands {
         /// <org>/<repo>/<slug>), searched store-wide
         #[arg(long, value_name = "SELECTOR", conflicts_with = "context")]
         root: Option<String>,
+        /// Ignore $CUE_ROOT for this command
+        #[arg(long, conflicts_with = "root")]
+        no_root: bool,
         /// Include archived contexts in a scope listing
         #[arg(long)]
         archived: bool,
@@ -243,6 +246,9 @@ pub enum ContextCommands {
         /// <org>/<repo>/<slug>), searched store-wide
         #[arg(long, value_name = "SELECTOR")]
         root: Option<String>,
+        /// Ignore $CUE_ROOT for this command
+        #[arg(long, conflicts_with = "root")]
+        no_root: bool,
         /// Order by latest log activity instead of canonical address
         #[arg(long, value_enum)]
         sort: Option<ContextSort>,
@@ -278,6 +284,9 @@ pub enum ContextCommands {
         /// Show only the subtree under this context (slug or <org>/<repo>/<slug>)
         #[arg(long, value_name = "SELECTOR")]
         root: Option<String>,
+        /// Ignore $CUE_ROOT for this command
+        #[arg(long, conflicts_with = "root")]
+        no_root: bool,
         /// Order roots and siblings by the newest log activity in their subtree
         #[arg(long, value_enum)]
         sort: Option<ContextSort>,

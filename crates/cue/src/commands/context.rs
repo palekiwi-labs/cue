@@ -104,6 +104,7 @@ pub fn handle(
             archived,
             scope,
             root,
+            no_root,
             sort,
             filters,
             limit,
@@ -114,7 +115,7 @@ pub fn handle(
                 pinned,
                 archived,
                 scope,
-                root,
+                root: root::active(cwd, root.as_deref(), no_root, &store::root(store_root)?)?,
                 sort,
                 filters,
                 limit,
@@ -127,9 +128,11 @@ pub fn handle(
             archived,
             scope,
             root,
+            no_root,
             sort,
             filters,
         } => {
+            let root = root::active(cwd, root.as_deref(), no_root, &store::root(store_root)?)?;
             let (contexts, subtree) = select_contexts(
                 cwd,
                 store_root,
@@ -623,7 +626,7 @@ struct ContextSelection {
     /// Keep archived contexts, which are otherwise treated as absent.
     archived: bool,
     scope: Option<String>,
-    /// Keep only the subtree under this root selector; widens the default
+    /// Keep only the subtree under this root address; widens the default
     /// scope to the whole store.
     root: Option<String>,
     filters: Vec<Filter>,
@@ -650,10 +653,7 @@ fn select_contexts(
     } = selection;
     let store_root = store::root(store_root)?;
     let members = root
-        .map(|selector| -> anyhow::Result<_> {
-            let address = root::resolve(cwd, &selector, &store_root)?;
-            root::members(&store_root, &address)
-        })
+        .map(|address| root::members(&store_root, &address))
         .transpose()?;
     let scope = match (&members, scope) {
         (Some(_), None) => Some("store".to_string()),

@@ -210,6 +210,8 @@ pub struct ListOptions {
     /// Keep only contexts in the subtree under this root selector; widens
     /// the default scope to the whole store.
     pub root: Option<String>,
+    /// Ignore `$CUE_ROOT`.
+    pub no_root: bool,
     pub archived: bool,
     pub cue_types: Vec<String>,
     pub json: bool,
@@ -223,6 +225,7 @@ pub fn list(root: &Path, opts: ListOptions) -> Result<Vec<CueFile>> {
         context,
         scope,
         root: root_selector,
+        no_root,
         archived,
         cue_types,
         frontmatter,
@@ -239,6 +242,11 @@ pub fn list(root: &Path, opts: ListOptions) -> Result<Vec<CueFile>> {
         .as_deref()
         .map(cuelib::head::resolve_selector)
         .transpose()?;
+    let root_address = if selected.is_some() {
+        None
+    } else {
+        crate::commands::context::root::active(root, root_selector.as_deref(), no_root, &store)?
+    };
     let scopes: Vec<String> = match &selected {
         Some(resolved) => vec![match &resolved.scope {
             Some(scope) => scope.clone(),
@@ -247,7 +255,7 @@ pub fn list(root: &Path, opts: ListOptions) -> Result<Vec<CueFile>> {
                 .into_owned(),
         }],
         None => {
-            let scope = match (&root_selector, scope) {
+            let scope = match (&root_address, scope) {
                 (Some(_), None) => Some("store".to_string()),
                 (_, scope) => scope,
             };
@@ -262,11 +270,9 @@ pub fn list(root: &Path, opts: ListOptions) -> Result<Vec<CueFile>> {
         }
     };
     let slug = selected.map(|resolved| resolved.slug);
-    let subtree = root_selector
-        .map(|selector| -> Result<_> {
-            let address = crate::commands::context::root::resolve(root, &selector, &store)?;
-            crate::commands::context::root::members(&store, &address)
-        })
+    let subtree = root_address
+        .as_deref()
+        .map(|address| crate::commands::context::root::members(&store, address))
         .transpose()?;
 
     let mut paths = Vec::new();
