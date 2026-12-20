@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+pub(crate) mod root;
 mod tree;
 
 #[derive(Serialize)]
@@ -102,6 +103,7 @@ pub fn handle(
             pinned,
             archived,
             scope,
+            root,
             sort,
             filters,
             limit,
@@ -112,6 +114,7 @@ pub fn handle(
                 pinned,
                 archived,
                 scope,
+                root,
                 sort,
                 filters,
                 limit,
@@ -134,6 +137,7 @@ pub fn handle(
                     pinned,
                     archived,
                     scope,
+                    root: None,
                     filters,
                     membership: json,
                     activity: json || sort == Some(ContextSort::Recency),
@@ -542,6 +546,7 @@ struct ContextListOptions {
     pinned: bool,
     archived: bool,
     scope: Option<String>,
+    root: Option<String>,
     sort: Option<ContextSort>,
     filters: Vec<Filter>,
     limit: Option<usize>,
@@ -566,6 +571,7 @@ fn handle_list(
         pinned,
         archived,
         scope,
+        root,
         sort,
         filters,
         limit,
@@ -578,6 +584,7 @@ fn handle_list(
             pinned,
             archived,
             scope,
+            root,
             filters,
             membership: json,
             activity: recency || json,
@@ -619,6 +626,9 @@ struct ContextSelection {
     /// Keep archived contexts, which are otherwise treated as absent.
     archived: bool,
     scope: Option<String>,
+    /// Keep only the subtree under this root selector; widens the default
+    /// scope to the whole store.
+    root: Option<String>,
     filters: Vec<Filter>,
     /// Report each row's working-set membership.
     membership: bool,
@@ -636,11 +646,22 @@ fn select_contexts(
         pinned,
         archived,
         scope,
+        root,
         filters,
         membership,
         activity,
     } = selection;
     let store_root = store::root(store_root)?;
+    let members = root
+        .map(|selector| -> anyhow::Result<_> {
+            let address = root::resolve(cwd, &selector, &store_root)?;
+            root::members(&store_root, &address)
+        })
+        .transpose()?;
+    let scope = match (&members, scope) {
+        (Some(_), None) => Some("store".to_string()),
+        (_, scope) => scope,
+    };
     let prefix = query_scope_prefixes(cwd, scope.as_deref(), &store_root)?;
 
     // Pin state is read when it selects the listing, and when JSON reports
@@ -680,6 +701,10 @@ fn select_contexts(
                 }
             }
         }
+    }
+
+    if let Some(members) = &members {
+        contexts.retain(|entry| members.contains(&format!("{}/{}", entry.scope, entry.context)));
     }
 
     // Ordering by canonical address is deterministic and stable. Within one

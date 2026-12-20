@@ -60,6 +60,7 @@ impl TestEnv {
             .env_remove("CUE_ARTIFACT_TYPES")
             .env_remove("CUE_IGNORED_TYPES")
             .env_remove("CUE_CONTEXT")
+            .env_remove("CUE_ROOT")
             .current_dir(self.temp_dir.path());
         cmd
     }

@@ -235,6 +235,10 @@ pub enum ContextCommands {
         /// Query repo, store, or a configured name (defaults to config, then repo)
         #[arg(long, value_name = "SCOPE")]
         scope: Option<String>,
+        /// Keep only the subtree under this context (slug or
+        /// <org>/<repo>/<slug>), searched store-wide
+        #[arg(long, value_name = "SELECTOR")]
+        root: Option<String>,
         /// Order by latest log activity instead of canonical address
         #[arg(long, value_enum)]
         sort: Option<ContextSort>,

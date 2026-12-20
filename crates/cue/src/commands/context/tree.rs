@@ -105,7 +105,10 @@ pub(super) fn build(
 }
 
 /// Detect every cycle, drop its members' parent edges, and report it.
-fn break_cycles(parent_of: &mut [Option<usize>], addresses: &[String]) -> Vec<Diagnostic> {
+pub(super) fn break_cycles(
+    parent_of: &mut [Option<usize>],
+    addresses: &[String],
+) -> Vec<Diagnostic> {
     const UNSEEN: u8 = 0;
     const ON_PATH: u8 = 1;
     const DONE: u8 = 2;
