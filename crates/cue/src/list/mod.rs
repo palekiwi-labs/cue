@@ -207,6 +207,9 @@ pub struct ListOptions {
     /// narrows it.
     pub context: Option<String>,
     pub scope: Option<String>,
+    /// Keep only contexts in the subtree under this root selector; widens
+    /// the default scope to the whole store.
+    pub root: Option<String>,
     pub archived: bool,
     pub cue_types: Vec<String>,
     pub json: bool,
@@ -219,6 +222,7 @@ pub fn list(root: &Path, opts: ListOptions) -> Result<Vec<CueFile>> {
     let ListOptions {
         context,
         scope,
+        root: root_selector,
         archived,
         cue_types,
         frontmatter,
@@ -243,6 +247,10 @@ pub fn list(root: &Path, opts: ListOptions) -> Result<Vec<CueFile>> {
                 .into_owned(),
         }],
         None => {
+            let scope = match (&root_selector, scope) {
+                (Some(_), None) => Some("store".to_string()),
+                (_, scope) => scope,
+            };
             match crate::commands::context::query_scope_prefixes(root, scope.as_deref(), &store)? {
                 Some(scopes) => scopes,
                 None => crate::commands::context::scope_dirs(&store)?
@@ -254,6 +262,12 @@ pub fn list(root: &Path, opts: ListOptions) -> Result<Vec<CueFile>> {
         }
     };
     let slug = selected.map(|resolved| resolved.slug);
+    let subtree = root_selector
+        .map(|selector| -> Result<_> {
+            let address = crate::commands::context::root::resolve(root, &selector, &store)?;
+            crate::commands::context::root::members(&store, &address)
+        })
+        .transpose()?;
 
     let mut paths = Vec::new();
     let mut cue_types = cue_types;
@@ -261,7 +275,17 @@ pub fn list(root: &Path, opts: ListOptions) -> Result<Vec<CueFile>> {
     cue_types.dedup();
     for scope in &scopes {
         let store_dir = store.join(scope);
-        for path in resolve_central_scan_paths(&store_dir, slug.as_deref(), &cue_types, archived)? {
+        let member = |context: &Path| {
+            subtree.as_ref().is_none_or(|subtree| {
+                context
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| subtree.contains(&format!("{scope}/{name}")))
+            })
+        };
+        for path in
+            resolve_central_scan_paths(&store_dir, slug.as_deref(), &cue_types, archived, member)?
+        {
             paths.push((scope, store_dir.clone(), path));
         }
     }
@@ -321,12 +345,13 @@ fn resolve_central_scan_paths(
     context: Option<&str>,
     cue_types: &[String],
     archived: bool,
+    member: impl Fn(&Path) -> bool,
 ) -> Result<Vec<PathBuf>> {
     let contexts = match context {
         Some(context) => vec![store_dir.join(context)],
         None => cuelib::artifact::collect_dirs(store_dir)?
             .into_iter()
-            .filter(|dir| archived || !is_archived(dir))
+            .filter(|dir| member(dir) && (archived || !is_archived(dir)))
             .collect(),
     };
     let mut paths = Vec::new();

@@ -100,3 +100,57 @@ fn tree_root_hidden_itself_promotes_its_shown_descendants() {
         "acme/widgets/leaf\n"
     );
 }
+
+fn seed_task(env: &helpers::TestEnv, context: &str, name: &str) {
+    let dir = env.cue_store().join(context).join("task");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(name), "---\ncreated_at: 1\nstatus: open\n---\n").unwrap();
+}
+
+#[test]
+fn list_root_returns_artifacts_of_member_contexts() {
+    let env = fixture();
+    seed_task(&env, "home/top/program", "a.md");
+    seed_task(&env, "acme/widgets/leaf", "b.md");
+    seed_task(&env, "acme/widgets/mid", "c.md");
+    seed_task(&env, "other/repo/stray", "d.md");
+
+    let output = env
+        .command()
+        .args([
+            "list",
+            "--root",
+            "home/top/program",
+            "-t",
+            "task",
+            "--filter",
+            "status=open",
+            "--json",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let rows: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    let addresses: Vec<&str> = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["address"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        addresses,
+        ["acme/widgets/leaf/task/b.md", "home/top/program/task/a.md"]
+    );
+    env.command()
+        .args([
+            "list",
+            "--root",
+            "home/top/program",
+            "--context",
+            "home/top/program",
+        ])
+        .assert()
+        .failure();
+}

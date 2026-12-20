@@ -75,6 +75,7 @@ fn main() -> anyhow::Result<()> {
         Commands::List {
             context,
             scope,
+            root,
             archived,
             cue_types,
             json,
@@ -86,6 +87,7 @@ fn main() -> anyhow::Result<()> {
                 commands::list::ListOptions {
                     context,
                     scope,
+                    root,
                     archived,
                     cue_types,
                     json,

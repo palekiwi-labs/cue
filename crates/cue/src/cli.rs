@@ -80,6 +80,10 @@ pub enum Commands {
         /// (defaults to config, then repo)
         #[arg(long, value_name = "SCOPE", conflicts_with = "context")]
         scope: Option<String>,
+        /// Keep only contexts in the subtree under this context (slug or
+        /// <org>/<repo>/<slug>), searched store-wide
+        #[arg(long, value_name = "SELECTOR", conflicts_with = "context")]
+        root: Option<String>,
         /// Include archived contexts in a scope listing
         #[arg(long)]
         archived: bool,
