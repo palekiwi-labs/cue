@@ -261,3 +261,44 @@ fn explicit_scope_narrows_an_active_root() {
         .success()
         .stdout("acme/widgets/leaf\n");
 }
+
+#[test]
+fn create_takes_its_parent_from_cue_root() {
+    let env = fixture();
+    env.setup_repo_with_origin();
+    env.command()
+        .env("CUE_ROOT", "home/top/program")
+        .args(["context", "create", "fresh"])
+        .assert()
+        .success()
+        .stderr(predicate::str::contains(
+            "parent home/top/program from CUE_ROOT",
+        ));
+    let record =
+        std::fs::read_to_string(env.cue_store().join("acme/widgets/fresh/context.md")).unwrap();
+    assert!(record.contains("parent: home/top/program\n"), "{record}");
+
+    env.command()
+        .env("CUE_ROOT", "home/top/program")
+        .args([
+            "context",
+            "create",
+            "explicit",
+            "--parent",
+            "other/repo/stray",
+        ])
+        .assert()
+        .success()
+        .stderr("");
+    let record =
+        std::fs::read_to_string(env.cue_store().join("acme/widgets/explicit/context.md")).unwrap();
+    assert!(record.contains("parent: other/repo/stray\n"), "{record}");
+
+    env.command()
+        .args(["context", "create", "bare"])
+        .assert()
+        .success();
+    let record =
+        std::fs::read_to_string(env.cue_store().join("acme/widgets/bare/context.md")).unwrap();
+    assert!(!record.contains("parent:"), "{record}");
+}

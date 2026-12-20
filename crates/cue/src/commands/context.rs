@@ -873,6 +873,14 @@ fn handle_create(
     cuelib::head::validate_slug(name)?;
 
     let store_root = store::root(store_root)?;
+    let root_parent = match options.parent {
+        Some(_) => None,
+        None => root::from_env(&store_root)?,
+    };
+    let options = NewContextOptions {
+        parent: options.parent.or(root_parent.as_deref()),
+        ..options
+    };
     if let Some(parent) = options.parent {
         crate::address::validate_reference("parent", parent, &store_root)?;
     }
@@ -902,6 +910,9 @@ fn handle_create(
         crate::hooks::dispatch(crate::hooks::Event::ContextCreate, &address, &store_root);
     }
 
+    if let Some(parent) = &root_parent {
+        eprintln!("parent {parent} from CUE_ROOT");
+    }
     println!("Created {}/{}", repository_scope.display(), name);
     Ok(())
 }

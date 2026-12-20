@@ -35,6 +35,15 @@ pub(crate) fn active(
     if no_root {
         return Ok(None);
     }
+    let value = from_env(store_root)?;
+    if let Some(value) = &value {
+        eprintln!("root: {value}");
+    }
+    Ok(value)
+}
+
+/// The context address `$CUE_ROOT` names, validated; `None` when unset.
+pub(crate) fn from_env(store_root: &Path) -> anyhow::Result<Option<String>> {
     let Some(value) = std::env::var("CUE_ROOT")
         .ok()
         .filter(|value| !value.is_empty())
@@ -50,7 +59,6 @@ pub(crate) fn active(
         bail!("Invalid CUE_ROOT '{value}': expected a context address <org>/<repo>/<slug>");
     }
     ensure_context(&value, store_root).context("Invalid CUE_ROOT")?;
-    eprintln!("root: {value}");
     Ok(Some(value))
 }
 
