@@ -1,7 +1,9 @@
 # Collection query scopes
 
-`cue context list` and `cue context pins` accept `--scope <name>`.
-Built-in `repo` selects the cwd repository; `store` selects the whole store.
+`cue list`, `cue context list` and `cue context pins` accept
+`--scope <name>`. Built-in `repo` selects the cwd repository; `store`
+selects the whole store; a literal `<org>/<repo>` selects that scope and
+is an error when the store has no such scope.
 Plain output always contains canonical `<org>/<repo>/<context>` addresses.
 JSON context rows retain their existing shape.
 
@@ -49,4 +51,15 @@ cue context pins --scope team
 Named and whole-store queries work outside a Git repository. Only built-in
 `repo` requires a cwd origin. Scope config affects neither singular
 operations nor selectors: a bare context slug still resolves against the
-cwd repository, regardless of `default_scope`. `cue list` is unchanged.
+cwd repository, regardless of `default_scope`.
+
+`cue list` is a collection query too: `$CUE_CONTEXT` and the branch's
+`cue-context` never narrow it; only an explicit `--context` does, and
+`--context` cannot be combined with `--scope`. Archived contexts are
+skipped unless `--archived` is given or the context is named. Every row
+carries its canonical `address` and `scope`. With `--type`, only those
+type directories are read.
+
+```sh
+cue list --scope store --type task --frontmatter --filter "status!=complete"
+```
