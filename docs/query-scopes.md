@@ -63,3 +63,29 @@ type directories are read.
 ```sh
 cue list --scope store --type task --frontmatter --filter "status!=complete"
 ```
+
+## Root subtrees
+
+`cue context tree`, `cue context list` and `cue list` accept
+`--root <context>` (slug or `<org>/<repo>/<slug>`). The root and every
+context whose parent chain reaches it are members, computed over the whole
+store; refs never count. Archived contexts still link their descendants to
+the root and are shown only with `--archived`. `--pinned`, `--filter`
+and `--scope` narrow the members; a known root they leave out is not an
+error, and the tree hangs each shown context under its nearest shown
+ancestor. An unknown root is an error. `cue list --root` cannot be combined
+with `--context`.
+
+`CUE_ROOT=<org>/<repo>/<slug>` is the default root for exactly these three
+commands. It must be a full context address of an existing context; a
+command narrowed by it prints `root: <address>` on stderr. `--no-root`
+ignores it for one command; `--root` and `--no-root` together are an
+error. An active root makes the default scope `store`; an explicit
+`--scope` still applies. `cue context create` without `--parent` takes
+`CUE_ROOT` as the parent and says so on stderr. No other command reads
+`CUE_ROOT`.
+
+```sh
+cue list --root palekiwi/casm-home/spabreaks --type task
+CUE_ROOT=palekiwi/casm-home/spabreaks cue context tree
+```
