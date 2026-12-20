@@ -1861,3 +1861,35 @@ fn context_list_orders_filtered_contexts_by_recency() {
         .success()
         .stdout("acme/widgets/beta\nacme/widgets/alpha\n");
 }
+
+#[test]
+fn context_list_and_status_ignore_legacy_kind_and_mode() -> anyhow::Result<()> {
+    let env = helpers::TestEnv::new();
+    env.setup_repo_with_origin();
+    let dir = env.cue_store().join("acme/widgets/legacy");
+    std::fs::create_dir_all(&dir)?;
+    std::fs::write(
+        dir.join("context.md"),
+        "---\ntitle: Legacy\nkind: coord\nmode: build\ncreated_at: 1\n---\n",
+    )?;
+
+    let contexts = list_json(&env, &["context", "list", "--json"])?;
+    assert_eq!(contexts.len(), 1);
+    assert_eq!(contexts[0]["title"], "Legacy");
+    assert!(contexts[0].get("kind").is_none());
+    assert!(contexts[0].get("mode").is_none());
+
+    let output = env
+        .command()
+        .args(["status", "--context", "legacy", "--json"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let status: Value = serde_json::from_slice(&output)?;
+    assert_eq!(status["title"], "Legacy");
+    assert!(status.get("kind").is_none());
+    assert!(status.get("mode").is_none());
+    Ok(())
+}
