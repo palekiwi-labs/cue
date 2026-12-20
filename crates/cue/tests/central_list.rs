@@ -501,7 +501,7 @@ fn list_includes_review_artifacts_and_filters_by_type() -> anyhow::Result<()> {
 }
 
 #[test]
-fn list_uses_the_branch_configured_active_context() -> anyhow::Result<()> {
+fn list_ignores_the_branch_configured_context() -> anyhow::Result<()> {
     let env = helpers::TestEnv::new();
     env.setup_repo_with_origin();
 
@@ -535,7 +535,14 @@ fn list_uses_the_branch_configured_active_context() -> anyhow::Result<()> {
         .assert()
         .success()
         .stdout(predicate::str::contains("release/note/decisions.md"))
-        .stdout(predicate::str::contains("hotfix/note/incident.md").not());
+        .stdout(predicate::str::contains("hotfix/note/incident.md"));
+
+    env.command()
+        .env("CUE_CONTEXT", "release")
+        .arg("list")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("hotfix/note/incident.md"));
 
     Ok(())
 }

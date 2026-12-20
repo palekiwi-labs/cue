@@ -201,9 +201,8 @@ pub struct CueFile {
 }
 
 pub struct ListOptions {
-    /// The active-context override, narrowing the listing to one context.
-    /// Not a query scope: scope is the repository/store breadth a collection
-    /// query looks over, and this listing does not offer one yet.
+    /// An explicit context narrowing the listing; ambient selection never
+    /// narrows it.
     pub context: Option<String>,
     pub cue_types: Vec<String>,
     pub json: bool,
@@ -225,10 +224,10 @@ pub fn list(root: &Path, opts: ListOptions) -> Result<Vec<CueFile>> {
     // Parse metadata once when either filtering or outputting it requires it.
     let need_metadata = frontmatter || !filters.is_empty();
 
-    // 1. Resolve the scan base in the central store. A canonical address
-    // names the scope it addresses; with no context the listing widens over
-    // the cwd repository's scope.
-    let active_context = cuelib::head::resolve_active_context(root, context.as_deref())?;
+    let active_context = context
+        .as_deref()
+        .map(cuelib::head::resolve_selector)
+        .transpose()?;
     let store_dir = match &active_context {
         Some(resolved) => resolved.scope_dir(root, store_root.as_deref())?,
         None => store::root(store_root.as_deref())?.join(store::repository_scope(root)?),

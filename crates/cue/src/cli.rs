@@ -73,7 +73,7 @@ pub enum Commands {
 
     /// List artifacts for a scope
     List {
-        /// Set context by slug or <org>/<repo>/<slug> address; overrides $CUE_CONTEXT
+        /// Narrow to one context, by slug or <org>/<repo>/<slug> address
         #[arg(long)]
         context: Option<String>,
         /// Filter by artifact type; repeat to match any selected type
@@ -353,7 +353,7 @@ pub enum LogCommands {
     },
     /// List log entries
     List {
-        /// Set context by slug or <org>/<repo>/<slug> address; overrides $CUE_CONTEXT
+        /// Narrow to one context, by slug or <org>/<repo>/<slug> address
         #[arg(long)]
         context: Option<String>,
         /// Output format
