@@ -282,7 +282,7 @@ Common patterns:
 - Children of a task: `cue list --type task --filter "parent=<address>"`
 - Contexts: `cue context list` or `cue context tree`
 
-For complete command details, see `reference/cli.md`.
+Run `cue <command> --help` for every flag of a command.
 
 ## History & Logging (`cue log add`)
 
