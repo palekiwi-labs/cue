@@ -68,6 +68,10 @@
           };
         });
 
+        packages.cue-skills = pkgs.runCommand "cue-skills" { } ''
+          cp -r ${./skills} $out
+        '';
+
         packages.cue-agent = rustPlatform.buildRustPackage (common // {
           pname = "cue-agent";
           cargoBuildFlags = [ "-p" "cue-agent" ];
