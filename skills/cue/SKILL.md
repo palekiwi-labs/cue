@@ -154,6 +154,16 @@ cannot.
 When context is unset, reads widen to the query scope and writes fail.
 cue has no default or fallback context.
 
+### Root Subtrees
+
+`cue list`, `cue context list` and `cue context tree` take
+`--root <context>` to narrow to that context and every context whose
+parent chain reaches it, across the whole store (refs never count).
+`$CUE_ROOT` (a full context address) is the default root for these three
+commands only; `--no-root` ignores it for one command. An active root
+makes the default scope `store`. `cue list --root` cannot be combined
+with `--context`.
+
 ### Context Creation
 
 A new piece of work begins by creating its context:
@@ -164,7 +174,8 @@ cue context create <slug> --title "Title" \
 ```
 
 Every new context gets a parent; one created without a parent becomes a
-new root by accident. Find the nearest fitting context with
+new root by accident; without `--parent`, `$CUE_ROOT` is used as the
+parent when set. Find the nearest fitting context with
 `cue context list` or `cue context tree`. A related context that is not
 the parent goes in `refs`.
 
