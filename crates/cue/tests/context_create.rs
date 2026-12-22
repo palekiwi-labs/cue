@@ -56,11 +56,31 @@ fn context_create_honors_global_store_flag() -> anyhow::Result<()> {
 }
 
 #[test]
-fn context_create_rejects_kind_and_mode() {
+fn context_create_accepts_a_kind() -> anyhow::Result<()> {
     let env = helpers::TestEnv::new();
     env.setup_repo_with_origin();
 
-    for flag in [["--kind", "work"], ["--mode", "build"]] {
+    env.command()
+        .args(["context", "create", "launch", "--kind", "project"])
+        .assert()
+        .success();
+
+    let content = std::fs::read_to_string(env.cue_store().join("acme/widgets/launch/context.md"))?;
+    assert!(content.contains("kind: project\n"));
+
+    Ok(())
+}
+
+#[test]
+fn context_create_rejects_an_invalid_kind_and_mode() {
+    let env = helpers::TestEnv::new();
+    env.setup_repo_with_origin();
+
+    for flag in [
+        ["--kind", "Two words"],
+        ["--kind", "true"],
+        ["--mode", "build"],
+    ] {
         env.command()
             .args(["context", "create", "spike"])
             .args(flag)

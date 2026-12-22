@@ -231,6 +231,10 @@ pub enum ContextCommands {
         /// Canonical address of the parent context
         #[arg(long)]
         parent: Option<String>,
+        /// Kind of the context: a lowercase word whose meaning cue leaves to
+        /// its callers
+        #[arg(long)]
+        kind: Option<String>,
         /// Ignore $CUE_ROOT: create without a parent unless --parent is given
         #[arg(long)]
         no_root: bool,

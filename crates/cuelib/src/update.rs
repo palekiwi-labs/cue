@@ -460,7 +460,7 @@ fn check_values(request: &Request) -> Result<()> {
 
 /// A kind is a lowercase word that starts with a letter and holds only
 /// letters, digits and `-`, and that YAML reads back as a string.
-fn check_kind(kind: &str) -> Result<()> {
+pub fn check_kind(kind: &str) -> Result<()> {
     let word = kind.starts_with(|c: char| c.is_ascii_lowercase())
         && kind
             .chars()

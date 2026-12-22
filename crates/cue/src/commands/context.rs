@@ -19,6 +19,8 @@ struct NewContextMetadata<'a> {
     description: Option<&'a str>,
     created_at: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
+    kind: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     parent: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     refs: Option<&'a [String]>,
@@ -27,6 +29,7 @@ struct NewContextMetadata<'a> {
 struct NewContextOptions<'a> {
     title: Option<&'a str>,
     description: Option<&'a str>,
+    kind: Option<&'a str>,
     parent: Option<&'a str>,
     no_root: bool,
     refs: &'a [String],
@@ -88,6 +91,7 @@ pub fn handle(
             name,
             title,
             description,
+            kind,
             parent,
             no_root,
             refs,
@@ -95,6 +99,7 @@ pub fn handle(
             let options = NewContextOptions {
                 title: title.as_deref(),
                 description: description.as_deref(),
+                kind: kind.as_deref(),
                 parent: parent.as_deref(),
                 no_root,
                 refs: &refs,
@@ -885,6 +890,9 @@ fn handle_create(
     store_root: Option<&Path>,
 ) -> anyhow::Result<()> {
     cuelib::head::validate_slug(name)?;
+    if let Some(kind) = options.kind {
+        cuelib::update::check_kind(kind)?;
+    }
 
     let store_root = store::root(store_root)?;
     let root_parent = match options.parent {
@@ -914,6 +922,7 @@ fn handle_create(
         title: options.title,
         description: options.description,
         created_at: SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
+        kind: options.kind,
         parent: options.parent,
         refs: (!options.refs.is_empty()).then_some(options.refs),
     };
