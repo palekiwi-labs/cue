@@ -35,7 +35,7 @@ fn status_json_describes_an_explicit_central_context() -> anyhow::Result<()> {
 
     assert_eq!(status["context"], "release");
     assert_eq!(status["title"], "Release cue");
-    assert!(status.get("kind").is_none());
+    assert_eq!(status["kind"], Value::Null);
     assert!(status.get("mode").is_none());
     assert_eq!(status["parent"], "acme/widgets/roadmap");
     assert_eq!(status["store"], env.cue_store().to_str().unwrap());

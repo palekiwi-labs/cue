@@ -39,6 +39,7 @@ struct NewContextOptions<'a> {
 struct StoredContextMetadata {
     title: Option<String>,
     description: Option<String>,
+    kind: Option<String>,
     created_at: u64,
     archived_at: Option<u64>,
     parent: Option<String>,
@@ -52,6 +53,7 @@ struct ContextListEntry {
     scope: String,
     title: Option<String>,
     description: Option<String>,
+    kind: Option<String>,
     created_at: u64,
     /// When the operator archived the context; null when it is not archived.
     archived_at: Option<u64>,
@@ -873,6 +875,7 @@ fn read_context_entry(
         scope: scope.to_string(),
         title: metadata.title,
         description: metadata.description,
+        kind: metadata.kind,
         created_at: metadata.created_at,
         archived_at: metadata.archived_at,
         parent: metadata.parent,

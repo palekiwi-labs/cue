@@ -8,6 +8,7 @@ use std::path::Path;
 #[derive(Deserialize)]
 struct ContextMetadata {
     title: Option<String>,
+    kind: Option<String>,
     parent: Option<String>,
 }
 
@@ -68,6 +69,7 @@ pub fn handle(
                 "context": context,
                 "address": address,
                 "title": metadata.title,
+                "kind": metadata.kind,
                 "parent": metadata.parent,
                 "store": store_root.display().to_string(),
                 "scope": scope,
@@ -78,6 +80,9 @@ pub fn handle(
         println!("  address: {address}");
         if let Some(title) = metadata.title {
             println!("  title: {title}");
+        }
+        if let Some(kind) = metadata.kind {
+            println!("  kind: {kind}");
         }
         if let Some(parent) = metadata.parent {
             println!("  parent: {parent}");
