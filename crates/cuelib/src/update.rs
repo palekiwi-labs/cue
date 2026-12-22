@@ -187,8 +187,7 @@ pub enum Parent {
     Clear,
 }
 
-/// A change to the `kind` field. cue stores the kind as an opaque word and
-/// gives no meaning to its value.
+/// A change to the `kind` field.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Kind {
     Set(String),

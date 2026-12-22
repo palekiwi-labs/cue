@@ -201,8 +201,7 @@ pub struct UpdateArgs {
     /// Remove all refs
     #[arg(long)]
     pub clear_refs: bool,
-    /// New kind (context, task): a lowercase word whose meaning cue leaves
-    /// to its callers
+    /// Set the kind (context, task)
     #[arg(long)]
     pub kind: Option<String>,
     /// Remove the kind
@@ -231,8 +230,7 @@ pub enum ContextCommands {
         /// Canonical address of the parent context
         #[arg(long)]
         parent: Option<String>,
-        /// Kind of the context: a lowercase word whose meaning cue leaves to
-        /// its callers
+        /// Kind of the context
         #[arg(long)]
         kind: Option<String>,
         /// Ignore $CUE_ROOT: create without a parent unless --parent is given
