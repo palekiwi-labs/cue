@@ -48,11 +48,9 @@ never author raw YAML. Frontmatter MUST be preserved on edits.
 
 - `status`: `open|in-progress|complete|closed`, on tasks, plans and notes.
 - `priority`: `critical|high|normal|low`, on tasks only.
-- `kind`: on tasks and contexts; what sort of work it is. On tasks:
-  `research|design|build|review|learn`. cue stores any lowercase word and
-  gives it no meaning; the vocabulary for contexts belongs to the tooling
-  built on cue. Set a context's kind with `cue context create --kind` or
-  `cue update --kind`.
+- `kind`: on tasks and contexts; a lowercase word naming what sort of
+  work it is. cue stores it and gives no value a meaning. Set a context's
+  kind with `cue context create --kind` or `cue update --kind`.
 - `parent`: exactly one scalar canonical address, pointing upward
   (child -> parent). Children are derived by scanning, never declared on
   the parent. Never a partial form such as `plan/index.md`.
