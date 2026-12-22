@@ -48,8 +48,10 @@ never author raw YAML. Frontmatter MUST be preserved on edits.
 
 - `status`: `open|in-progress|complete|closed`, on tasks, plans and notes.
 - `priority`: `critical|high|normal|low`, on tasks only.
-- `kind`: `research|design|build|review|learn`, on tasks only; what sort of
-  work the task is.
+- `kind`: on tasks and contexts; what sort of work it is. On tasks:
+  `research|design|build|review|learn`. cue stores any lowercase word and
+  gives it no meaning; the vocabulary for contexts belongs to the tooling
+  built on cue.
 - `parent`: exactly one scalar canonical address, pointing upward
   (child -> parent). Children are derived by scanning, never declared on
   the parent. Never a partial form such as `plan/index.md`.
@@ -66,8 +68,8 @@ never author raw YAML. Frontmatter MUST be preserved on edits.
 
 ### Contexts Carry No Status
 
-A context is never marked complete and carries no `status`, `priority` or
-`kind`. cue folds what is outstanding (open tasks, unfinished children)
+A context is never marked complete and carries no `status` or
+`priority`. cue folds what is outstanding (open tasks, unfinished children)
 and displays it without asserting completion.
 
 ### Archived Contexts
@@ -249,8 +251,9 @@ the parent goes in `refs`.
 - **Metadata changes**: change frontmatter only with `cue update`, never
   by editing the file. It covers `title`, `status`, `priority`, `parent`
   and `refs` on tasks, plans and notes, and `title`, `description`,
-  `parent` and `refs` on contexts. Several flags in one call are one
-  atomic write:
+  `parent` and `refs` on contexts, plus `kind` on tasks and contexts
+  (`--kind`, `--clear-kind`). Several flags in one call are one atomic
+  write:
 
       cue update <scope>/<context>/task/<name>.md --status complete
       cue update <address> --add-ref <address> --remove-ref <address>
