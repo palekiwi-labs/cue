@@ -171,19 +171,19 @@ pub struct UpdateArgs {
     /// Canonical address: <org>/<repo>/<context> or
     /// <org>/<repo>/<context>/<type>/<name>
     pub address: String,
-    /// New title
+    /// Set the title
     #[arg(long)]
     pub title: Option<String>,
-    /// New status (task, plan, note): open, in-progress, complete, closed
+    /// Set the status (task, plan, note): open, in-progress, complete, closed
     #[arg(long, value_parser = cuelib::update::STATUSES.to_vec())]
     pub status: Option<String>,
-    /// New priority (task): critical, high, normal, low
+    /// Set the priority (task): critical, high, normal, low
     #[arg(long, value_parser = cuelib::update::PRIORITIES.to_vec())]
     pub priority: Option<String>,
-    /// New description (context)
+    /// Set the description (context)
     #[arg(long)]
     pub description: Option<String>,
-    /// Canonical address of the new parent
+    /// Set the parent: a canonical address
     #[arg(long)]
     pub parent: Option<String>,
     /// Remove the parent
