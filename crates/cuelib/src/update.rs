@@ -32,6 +32,7 @@ pub enum Field {
     Description,
     Parent,
     Refs,
+    Kind,
 }
 
 impl Field {
@@ -44,6 +45,7 @@ impl Field {
             Self::Description => "description",
             Self::Parent => "parent",
             Self::Refs => "refs",
+            Self::Kind => "kind",
         }
     }
 
@@ -80,8 +82,8 @@ impl Target {
     pub fn fields(self) -> &'static [Field] {
         use Field::*;
         match self {
-            Self::Context => &[Title, Description, Parent, Refs],
-            Self::Task => &[Title, Status, Priority, Parent, Refs],
+            Self::Context => &[Title, Description, Parent, Refs, Kind],
+            Self::Task => &[Title, Status, Priority, Parent, Refs, Kind],
             Self::Plan | Self::Note => &[Title, Status, Parent, Refs],
         }
     }
@@ -185,6 +187,14 @@ pub enum Parent {
     Clear,
 }
 
+/// A change to the `kind` field. cue stores the kind as an opaque word and
+/// gives no meaning to its value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Set(String),
+    Clear,
+}
+
 /// A change to the `refs` list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refs {
@@ -217,6 +227,7 @@ pub struct Request {
     pub description: Option<String>,
     pub parent: Option<Parent>,
     pub refs: Refs,
+    pub kind: Option<Kind>,
 }
 
 impl Request {
@@ -240,6 +251,9 @@ impl Request {
         }
         if self.refs != Refs::default() {
             fields.push(Field::Refs);
+        }
+        if self.kind.is_some() {
+            fields.push(Field::Kind);
         }
         fields
     }
@@ -303,6 +317,11 @@ pub fn update(store: &Path, address: &str, request: &Request, dry_run: bool) -> 
             edit.set("parent", Some(Value::from(parent.as_str())))?;
         }
         Some(Parent::Clear) => edit.set("parent", None)?,
+        None => {}
+    }
+    match &request.kind {
+        Some(Kind::Set(kind)) => edit.set("kind", Some(Value::from(kind.as_str())))?,
+        Some(Kind::Clear) => edit.set("kind", None)?,
         None => {}
     }
     if request.refs != Refs::default() {
@@ -428,10 +447,29 @@ fn check_values(request: &Request) -> Result<()> {
             bail!("--{} must be a single line", field.key());
         }
     }
+    if let Some(Kind::Set(kind)) = &request.kind {
+        check_kind(kind)?;
+    }
     if let Refs::Edit { add, remove } = &request.refs
         && let Some(both) = add.iter().find(|item| remove.contains(item))
     {
         bail!("--add-ref and --remove-ref both name {both}");
+    }
+    Ok(())
+}
+
+/// A kind is a lowercase word that starts with a letter and holds only
+/// letters, digits and `-`, and that YAML reads back as a string.
+fn check_kind(kind: &str) -> Result<()> {
+    let word = kind.starts_with(|c: char| c.is_ascii_lowercase())
+        && kind
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    let string = matches!(serde_yaml::from_str::<Value>(kind), Ok(Value::String(_)));
+    if !word || !string {
+        bail!(
+            "invalid kind '{kind}'\n  [a lowercase word: a-z, 0-9 and '-', starting with a letter]"
+        );
     }
     Ok(())
 }

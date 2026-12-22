@@ -400,3 +400,82 @@ fn refs_that_push_frontmatter_past_the_read_cap_are_refused() {
         "frontmatter would exceed 63 lines; artifact would be hidden from listings",
     );
 }
+
+#[test]
+fn a_context_is_given_a_kind_that_context_list_then_finds() {
+    let env = fixture();
+    let path = format!("{CTX}/context.md");
+    let before = read(&env, &path);
+    let out = stdout(&env, &[CTX, "--kind", "project"]);
+    assert_eq!(out, format!("{CTX} kind: (none) -> project\n"));
+    assert_eq!(
+        read(&env, &path),
+        before.replace("created_at: 1\n", "created_at: 1\nkind: project\n")
+    );
+
+    let output = env
+        .command()
+        .args([
+            "context",
+            "list",
+            "--scope",
+            "store",
+            "--filter",
+            "kind=project",
+        ])
+        .assert()
+        .success();
+    let listed = String::from_utf8(output.get_output().stdout.clone()).unwrap();
+    assert!(listed.contains(CTX), "{listed}");
+    assert!(!listed.contains(HOOKS), "{listed}");
+
+    let out = stdout(&env, &[CTX, "--clear-kind"]);
+    assert_eq!(out, format!("{CTX} kind: project -> (none)\n"));
+    assert_eq!(read(&env, &path), before);
+}
+
+#[test]
+fn a_task_kind_is_changed() {
+    let env = fixture();
+    stdout(&env, &[FOO, "--kind", "build"]);
+    let out = stdout(&env, &[FOO, "--kind", "design", "--json"]);
+    let json: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(
+        json["changes"],
+        serde_json::json!([{ "field": "kind", "old": "build", "new": "design" }])
+    );
+    assert!(read(&env, FOO).contains("created_at: 1\nkind: design\n---\n"));
+}
+
+#[test]
+fn kind_is_not_a_field_of_plan_or_note() {
+    let env = fixture();
+    fails(
+        &env,
+        &[IMPL, "--kind", "x"],
+        "--kind is not a field of plan",
+    );
+    fails(
+        &env,
+        &[IDEA, "--clear-kind"],
+        "--kind is not a field of note",
+    );
+}
+
+#[test]
+fn kind_must_be_a_plain_word() {
+    let env = fixture();
+    for bad in ["Project", "two words", "a#b", "-x", "true", "null", "1", ""] {
+        fails(&env, &[CTX, &format!("--kind={bad}")], "invalid kind");
+    }
+}
+
+#[test]
+fn kind_cannot_be_set_and_cleared_together() {
+    let env = fixture();
+    fails(
+        &env,
+        &[CTX, "--kind", "review", "--clear-kind"],
+        "cannot be used with",
+    );
+}

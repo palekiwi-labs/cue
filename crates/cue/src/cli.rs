@@ -201,6 +201,13 @@ pub struct UpdateArgs {
     /// Remove all refs
     #[arg(long)]
     pub clear_refs: bool,
+    /// New kind (context, task): a lowercase word whose meaning cue leaves
+    /// to its callers
+    #[arg(long)]
+    pub kind: Option<String>,
+    /// Remove the kind
+    #[arg(long, conflicts_with = "kind")]
+    pub clear_kind: bool,
     /// Report the changes without writing them
     #[arg(long)]
     pub dry_run: bool,

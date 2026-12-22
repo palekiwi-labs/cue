@@ -1,5 +1,5 @@
 use crate::cli::UpdateArgs;
-use cuelib::update::{Parent, Refs, Request};
+use cuelib::update::{Kind, Parent, Refs, Request};
 use serde_yaml::Value;
 use std::path::Path;
 
@@ -18,6 +18,11 @@ pub fn handle(args: UpdateArgs, store_root: Option<&Path>) -> anyhow::Result<()>
         description: args.description,
         parent,
         refs,
+        kind: match (args.kind, args.clear_kind) {
+            (Some(kind), _) => Some(Kind::Set(kind)),
+            (None, true) => Some(Kind::Clear),
+            (None, false) => None,
+        },
     };
     let store = cuelib::store::root(store_root)?;
     let mutation = cuelib::update::update(&store, &args.address, &request, args.dry_run)?;
