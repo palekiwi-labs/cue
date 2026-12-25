@@ -1,13 +1,14 @@
 # cue
 
-`cue` is a file-based memory system for agentic workflows. It provides a CLI
-(`cue`) and library (`cuelib`) that manage structured, branch-isolated
-**artifacts** — specs, plans, todos, tasks, traces, and logs — so an agent can
-retain its intent, plans, and historical discoveries across sessions. The goal
-is to eliminate context drift and redundant research.
+`cue` is a shared, addressable workspace for an operator and their agents.
+Work is organised into **contexts**, each holding **artifacts**: tasks (what
+to do), a spec (why), plans (how), notes (thinking), traces and reviews (about
+a revision) and a log (what happened). Every context and artifact has a
+canonical address, so humans and agents in any session can find and build on
+the same work. The `cue` CLI and the `cuelib` library manage the store.
 
 This repository is a Cargo workspace containing the `cue` CLI and the
-`cuelib` library, plus `sections/cue.md`, the cue manual for an agent's
+`cuelib` library, plus `sections/cue.md`, the cue section for an agent's
 system prompt, exported as the `sections.cue` flake output.
 
 The artifact store is central, at `$CUE_STORE` (default `~/cue`), with one
