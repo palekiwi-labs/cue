@@ -1,7 +1,5 @@
 # Agent Context: cue
 
-<important>always load the "cue" skill first</important>
-
 <important>
 we are at a prototyping stage:
 - do not bump package or schema versions
@@ -14,15 +12,26 @@ This repository is the home of the `cue` CLI tool and protocol—a system design
 The `cue` tool solves the problem of "context drift" and redundant research by providing a structured, branch-isolated storage for an agent's intent, plans, and historical discoveries.
 
 ## Development Protocol
-This project strictly follows the `cue` protocol for its own development:
-1. **Load Skills**: Always load the `cue` skill and the `tdd` skill (for Rust development).
-2. **Consult the Anchor**: Read `.cue/master/spec/index.md` for the current project state and general specification.
-3. **Log Progress**: Use `cue log add` to record milestones and decisions.
+- Use the `tdd` skill for Rust development.
+- Log milestones and decisions with `cue log add`.
+- Work on a branch in a worktree made with
+  `cue-worktree add <branch> --context <org>/<repo>/<context>`.
+  Never commit on master directly; never write branch config by hand.
+
+## Release path
+
+cue is consumed via GitHub: cue-platform pins
+`github:palekiwi-labs/cue/master`, and the host uses it through
+nix-config. After merging to master, publishing is an operator action
+(`git fetch vm` then `git push` on the host); list it under
+"Operator actions". cue-platform's `nix flake update cue` waits for
+that push; to test earlier, use `--override-input cue path:<checkout>`.
 
 ## External directories
 
 - `/home/pl/code/palekiwi-labs/cue.nvim`: a neovim plugin for cue
-- `/home/pl/.config/opencode/plugin/palekiwi-labs/cue-plugins`: cue plugins for agent harnesses
+- `/home/pl/.agents/plugins/palekiwi-labs/cue-plugins`: cue plugins for
+  agent harnesses
 
 ## Builds
 
