@@ -183,8 +183,9 @@ the parent goes in `refs`.
 ### Isolation Rules
 
 1. Pass `--context <slug>` explicitly on every cue write and query.
-2. Never run `cue context switch` or change git branch configuration;
-   branch association is operator state.
+2. Never run `cue context switch`; it changes the operator's current
+   branch association. Link a branch to its context through the
+   worktree tooling that creates it, never by hand.
 3. When spawning another agent process, pass the context along (in its
    prompt and as `$CUE_CONTEXT`).
 
