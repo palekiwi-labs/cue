@@ -1,12 +1,7 @@
----
-name: cue
-description: "Store, address and query agent memory with the cue CLI: contexts, artifacts, frontmatter and logs."
----
-
 # Agent Memory System (cue)
 
 cue keeps agent memory in a central store of contexts and artifacts. This
-skill covers the store, its artifacts and the `cue` CLI. It assumes no
+section covers the store, its artifacts and the `cue` CLI. It assumes no
 other tooling.
 
 ## Core Philosophy
@@ -183,9 +178,8 @@ the parent goes in `refs`.
 ### Isolation Rules
 
 1. Pass `--context <slug>` explicitly on every cue write and query.
-2. Never run `cue context switch`; it changes the operator's current
-   branch association. Link a branch to its context through the
-   worktree tooling that creates it, never by hand.
+2. Never run `cue context switch`; branches are linked to contexts
+   only by `cue-worktree add`.
 3. When spawning another agent process, pass the context along (in its
    prompt and as `$CUE_CONTEXT`).
 
