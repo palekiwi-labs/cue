@@ -7,8 +7,8 @@ retain its intent, plans, and historical discoveries across sessions. The goal
 is to eliminate context drift and redundant research.
 
 This repository is a Cargo workspace containing the `cue` CLI and the
-`cuelib` library, plus the `cue` agent skill shipped as the `cue-skills`
-flake package.
+`cuelib` library, plus `sections/cue.md`, the cue manual for an agent's
+system prompt, exported as the `sections.cue` flake output.
 
 The artifact store is central, at `$CUE_STORE` (default `~/cue`), with one
 scope per repository derived from its origin remote. Scoped commands resolve
@@ -19,8 +19,8 @@ scope and writes fail.
 
 ## Install (Nix)
 
-A Nix flake is provided. `cue` is the default package; `cue-skills` holds
-the agent skill.
+A Nix flake is provided. `cue` is the default package; `sections.cue` is
+the system prompt section.
 
 Run without installing:
 

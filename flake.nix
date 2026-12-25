@@ -11,7 +11,9 @@
   };
 
   outputs = { self, nixpkgs, fenix, flake-utils, ... }:
-    flake-utils.lib.eachDefaultSystem (system:
+    {
+      sections.cue = ./sections/cue.md;
+    } // flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
 
@@ -59,10 +61,6 @@
             mainProgram = "cue";
           };
         });
-
-        packages.cue-skills = pkgs.runCommand "cue-skills" { } ''
-          cp -r ${./skills} $out
-        '';
 
         # --- checks -----------------------------------------------------
 

@@ -1,12 +1,7 @@
----
-name: cue
-description: "Store, address and query agent memory with the cue CLI: contexts, artifacts, frontmatter and logs."
----
-
 # Agent Memory System (cue)
 
 cue keeps agent memory in a central store of contexts and artifacts. This
-skill covers the store, its artifacts and the `cue` CLI. It assumes no
+section covers the store, its artifacts and the `cue` CLI. It assumes no
 other tooling.
 
 ## Core Philosophy
