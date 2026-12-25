@@ -1,6 +1,7 @@
 # cue
 
-The `cue` CLI (Rust): agent memory stored as contexts and artifacts.
+The `cue` CLI (Rust): a shared, addressable workspace of contexts and
+artifacts for an operator and their agents.
 
 - Prototyping stage: do not bump package or schema versions, and do not
   keep backwards compatibility.
