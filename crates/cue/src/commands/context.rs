@@ -881,7 +881,7 @@ fn handle_create(
     store_root: Option<&Path>,
 ) -> anyhow::Result<()> {
     cuelib::head::validate_slug(name)?;
-    let metadata = cuelib::update::metadata_map(options.set, "--set")?;
+    let metadata_map = cuelib::update::metadata_map(options.set, "--set")?;
 
     let store_root = store::root(store_root)?;
     let root_parent = match options.parent {
@@ -911,7 +911,7 @@ fn handle_create(
         created_at: SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
         parent: options.parent,
         refs: (!options.refs.is_empty()).then_some(options.refs),
-        metadata,
+        metadata: metadata_map,
     };
     let frontmatter = serde_yaml::to_string(&metadata)?;
     std::fs::create_dir_all(&context_dir)?;

@@ -241,7 +241,7 @@ pub fn update(store: &Path, address: &str, request: &Request, dry_run: bool) -> 
             edit.set("refs", value)?;
         }
     }
-    edit.metadata(request)?;
+    edit.apply_metadata(request)?;
     if !edit.changes.is_empty() {
         edit.stamp(now()?)?;
     }
@@ -330,7 +330,7 @@ impl Edit<'_> {
         if old == new {
             return Ok(());
         }
-        self.write(key, new.as_ref())?;
+        self.replace_entry(key, new.as_ref())?;
         self.changes.push(Change {
             field: key.to_string(),
             old,
@@ -339,7 +339,7 @@ impl Edit<'_> {
         Ok(())
     }
 
-    fn write(&mut self, key: &str, value: Option<&Value>) -> Result<()> {
+    fn replace_entry(&mut self, key: &str, value: Option<&Value>) -> Result<()> {
         match value {
             Some(value) => self.text = frontmatter::set(&self.text, key, value)?,
             None => {
@@ -353,8 +353,11 @@ impl Edit<'_> {
 
     /// Apply the metadata sets and unsets of `request` to the metadata map,
     /// recording one change per key whose value changed.
-    fn metadata(&mut self, request: &Request) -> Result<()> {
-        let mut map = metadata(self.current)?;
+    fn apply_metadata(&mut self, request: &Request) -> Result<()> {
+        if request.set.is_empty() && request.unset.is_empty() {
+            return Ok(());
+        }
+        let mut map = current_metadata(self.current)?;
         let mut changed = false;
         let edits = request
             .set
@@ -384,29 +387,23 @@ impl Edit<'_> {
         }
         if changed {
             let value = (!map.is_empty()).then_some(Value::Mapping(map));
-            self.write(METADATA, value.as_ref())?;
+            self.replace_entry(METADATA, value.as_ref())?;
         }
         Ok(())
     }
 
     fn stamp(&mut self, at: u64) -> Result<()> {
-        self.write("updated_at", Some(&Value::from(at)))
+        self.replace_entry("updated_at", Some(&Value::from(at)))
     }
 }
 
-/// The metadata map of a frontmatter mapping: absent is empty, and every
-/// entry must map a string key to a string value.
-fn metadata(current: &Mapping) -> Result<Mapping> {
+/// The metadata map of a frontmatter mapping, absent being empty. Entries
+/// cue did not write, whatever their shape, are returned as they are so an
+/// edit of other keys keeps them intact.
+fn current_metadata(current: &Mapping) -> Result<Mapping> {
     match current.get(METADATA) {
         None | Some(Value::Null) => Ok(Mapping::new()),
-        Some(Value::Mapping(map)) => {
-            for (key, value) in map {
-                if !key.is_string() || !value.is_string() {
-                    bail!("{METADATA} must map keys to string values");
-                }
-            }
-            Ok(map.clone())
-        }
+        Some(Value::Mapping(map)) => Ok(map.clone()),
         Some(_) => bail!("{METADATA} is not a map"),
     }
 }
@@ -428,6 +425,10 @@ pub fn check_top_level(current: &Mapping) -> Result<()> {
 
 /// Build a metadata map from `key=value` pairs supplied through `flag`,
 /// checking each key and refusing repeated keys and multi-line values.
+///
+/// Values are stored as strings, never coerced to numbers or booleans: the
+/// map is owned by consumers, who decide what a value means, and a value
+/// such as a numeric commit hash must read back exactly as written.
 pub fn metadata_map(pairs: &[(String, String)], flag: &str) -> Result<Mapping> {
     let mut map = Mapping::new();
     for (key, value) in pairs {
@@ -461,9 +462,12 @@ fn check_request(request: &Request) -> Result<()> {
     Ok(())
 }
 
-/// A metadata key is a lowercase word that starts with a letter and holds
-/// only letters, digits, `-` and `_`, that YAML reads back as a string, and that
-/// does not name a top-level key.
+/// Check a metadata key. A valid key:
+///
+/// - starts with a lowercase letter;
+/// - holds only lowercase letters, digits, `-` and `_`;
+/// - reads back from YAML as a string, so `true` or `null` are refused;
+/// - is not a top-level key.
 pub fn check_metadata_key(key: &str) -> Result<()> {
     let word = key.starts_with(|c: char| c.is_ascii_lowercase())
         && key
@@ -846,13 +850,26 @@ mod tests {
     }
 
     #[test]
-    fn non_string_metadata_is_refused() {
+    fn non_string_metadata_is_kept_intact() {
         let store = Store::new();
-        store.write("a/b/ctx/task/n.md", "---\nmetadata:\n  count: 3\n---\n");
-        assert_eq!(
-            store.error("a/b/ctx/task/n.md", set("status", "open")),
-            "metadata must map keys to string values"
-        );
+        let n = "a/b/ctx/task/n.md";
+        store.write(n, "---\nmetadata:\n  count: 3\n  tags:\n  - a\n---\n");
+        store
+            .update(
+                n,
+                Request {
+                    parent: Some(Parent::Set("a/b/ctx".into())),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        store.update(n, set("status", "open")).unwrap();
+        let parsed = frontmatter::validate(&store.read(n)).unwrap();
+        assert_eq!(parsed["metadata"]["count"], Value::from(3));
+        assert_eq!(parsed["metadata"]["tags"][0], Value::from("a"));
+        assert_eq!(parsed["metadata"]["status"], Value::from("open"));
+        let mutation = store.update(n, set("count", "4")).unwrap();
+        assert_eq!(mutation.changes[0].old, Some(Value::from(3)));
     }
 
     #[test]

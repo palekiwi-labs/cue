@@ -6,7 +6,7 @@ use serde_json::json;
 use std::path::Path;
 
 #[derive(Deserialize)]
-struct ContextMetadata {
+struct ContextFrontmatter {
     parent: Option<String>,
     #[serde(default)]
     metadata: serde_yaml::Mapping,
@@ -59,7 +59,7 @@ pub fn handle(
             context_path.display()
         )
     })?;
-    let metadata: ContextMetadata = serde_yaml::from_str(&frontmatter)
+    let context_frontmatter: ContextFrontmatter = serde_yaml::from_str(&frontmatter)
         .with_context(|| format!("invalid context metadata at {}", context_path.display()))?;
 
     if json_output {
@@ -68,8 +68,8 @@ pub fn handle(
             json!({
                 "context": context,
                 "address": address,
-                "parent": metadata.parent,
-                "metadata": metadata.metadata,
+                "parent": context_frontmatter.parent,
+                "metadata": context_frontmatter.metadata,
                 "store": store_root.display().to_string(),
                 "scope": scope,
             })
@@ -77,17 +77,37 @@ pub fn handle(
     } else {
         println!("active context: {context}");
         println!("  address: {address}");
-        if let Some(parent) = metadata.parent {
+        if let Some(parent) = context_frontmatter.parent {
             println!("  parent: {parent}");
         }
-        for (key, value) in &metadata.metadata {
-            if let (Some(key), Some(value)) = (key.as_str(), value.as_str()) {
-                println!("  metadata.{key}: {value}");
-            }
+        for (key, value) in &context_frontmatter.metadata {
+            println!("  metadata.{}: {}", inline(key), inline(value));
         }
         println!("  store: {}", store_root.display());
         println!("  scope: {scope}");
     }
 
     Ok(())
+}
+
+/// Render a YAML value on one line: strings as they are, anything else in
+/// JSON form.
+fn inline(value: &serde_yaml::Value) -> String {
+    match value {
+        serde_yaml::Value::String(text) => text.clone(),
+        other => serde_json::to_string(other).unwrap_or_default(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::inline;
+
+    #[test]
+    fn non_string_metadata_is_rendered_not_dropped() {
+        let value: serde_yaml::Value = serde_yaml::from_str("[a, 1]").unwrap();
+        assert_eq!(inline(&value), "[\"a\",1]");
+        assert_eq!(inline(&serde_yaml::Value::from(3)), "3");
+        assert_eq!(inline(&serde_yaml::Value::from("x")), "x");
+    }
 }
