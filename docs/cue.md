@@ -36,6 +36,53 @@ Scoped commands resolve their active context in this order:
 Agents should set `$CUE_CONTEXT` for child processes and sessions so they
 inherit the intended context without changing repository configuration.
 
+### Frontmatter
+
+Markdown artifacts and `context.md` carry a YAML frontmatter block with
+two tiers. The top level holds only keys cue manages: `created_at`,
+`updated_at`, `archived_at`, `parent`, `refs` and `metadata`. Everything
+else, such as a title, description, status, priority or kind, lives in
+`metadata`, a map of lowercase keys to string values:
+
+```yaml
+---
+created_at: 1767225600
+updated_at: 1767312000
+parent: acme/widgets/release/task/ship.md
+metadata:
+  title: Ship the release
+  status: open
+---
+```
+
+cue gives metadata keys no meaning and sets no defaults: a new task has
+no status until one is given. A file with any other top-level key is
+refused by `cue update` until that key moves under `metadata`.
+
+Set metadata when creating, with `cue add -f KEY=VALUE` (or
+`--frontmatter`) and `cue context create --set KEY=VALUE`. For `cue add`,
+`parent` and `refs` stay top level; every other key is written under
+`metadata` as a string, verbatim, and a repeated key is refused. A trace
+is stamped with `metadata.repo_id` and `metadata.commit_hash`.
+
+Change an existing artifact or context with `cue update <address>`:
+`--set KEY=VALUE` and `--unset KEY` (both repeatable) edit metadata;
+`--parent`, `--no-parent`, `--add-ref`, `--remove-ref`, `--set-refs` and
+`--clear-refs` edit the relationships. Every write stamps `updated_at`.
+`--dry-run` reports the changes without writing them.
+
+Filters and `--frontmatter` output address nested keys with dots, so a
+metadata key is `metadata.<key>`:
+
+```
+cue list --context release --type task --filter metadata.status=open
+cue context list --filter 'metadata.title~=release'
+```
+
+`cue context list --json` rows carry `updated_at` and the `metadata`
+map; `cue status --json` reports `metadata`, and its text output prints
+one `  metadata.<key>: <value>` line per key.
+
 ### Moving contexts and artifacts
 
 `cue move <old> <new>` moves a context (3-segment address) or an artifact
@@ -59,13 +106,15 @@ Failures warn but never roll back the mutation; delivery is best-effort,
 with no outbox or retries.
 
 Events are `artifact_create`, `context_create`, `log_entry_add`,
-`artifact_update`, `context_update`, `artifact_delete`, and `move`. Every payload
-contains `v: 1`, `event`, a unique `event_id`, canonical `address`, UTC
+`artifact_update`, `context_update`, `artifact_delete`, and `move`. Every
+payload contains `v: 1`, `event`, a unique `event_id`, canonical `address`, UTC
 RFC 3339 `occurred_at`, and `session_id` from `PI_SESSION_ID` (null when
 absent or empty). Creation payloads retain their existing fields.
 
 Updates emit one event per changed frontmatter field. Each includes
-`mutation_id`, `field`, `old`, and `new`; absent values are JSON null and
+`mutation_id`, `field`, `old`, and `new`; a metadata key's field is
+`metadata.<key>`, and `updated_at` emits no event. Absent values are
+JSON null and
 lists remain arrays. All fields changed by one command share a mutation ID
 but have distinct event IDs. Deletes include `mutation_id` without field
 values. A move emits one `move` event whose `address` is the old address,
@@ -82,7 +131,7 @@ rewritten files emit no update events. For example:
   "occurred_at": "2026-01-01T00:00:00Z",
   "session_id": null,
   "mutation_id": "a-shared-mutation-id",
-  "field": "status",
+  "field": "metadata.status",
   "old": "open",
   "new": "complete"
 }
@@ -118,7 +167,7 @@ Use `-` where newline-delimited paths from stdin should appear. This composes
 piped entries:
 
 ```
-cue list --context release --type task --filter 'status!=complete' \
+cue list --context release --type task --filter 'metadata.status!=complete' \
   | cue render context.md spec/index.md plan/index.md - --context release
 ```
 

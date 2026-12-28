@@ -11,20 +11,28 @@ A context is a unit of work with its own artifacts and log. Contexts
 form a tree through `parent`; related contexts link through `refs`.
 Every artifact lives inside one context:
 
-- `task/<name>.md` (what): a goal and a completion condition. Carries
-  `status`, `priority` and `kind`. No implementation detail.
+- `task/<name>.md` (what): a goal and a completion condition, with
+  `status`, `priority` and `kind` in its metadata. No implementation
+  detail.
 - `spec/index.md` (why): intent, scope and requirements. No code.
 - `plan/<name>.md` (how): steps as GFM checkboxes; `parent` is the
   task it serves, or the context for a context-level plan.
 - `note/<name>.md` (thinking): ideas and open questions, nestable
   (`note/ideas/<slug>.md`); `open`, then `complete` or `closed`.
 - `trace/<name>.md`: markdown about a revision (diagnostics,
-  walkthroughs, hand-overs), stamped with `repo_id` and `commit_hash`.
+  walkthroughs, hand-overs), stamped with `metadata.repo_id` and
+  `metadata.commit_hash`.
 - `review/<name>.json`: a JSON object; its top-level keys are its
   metadata.
 - `bin/<name>`: an executable script, stored verbatim, no metadata.
 - `tmp/<created_at>-<commit_hash>/<file>`: ephemeral output.
 - `log/`: the context's milestone stream, written with `cue log add`.
+
+Frontmatter has two tiers. The top level holds only `created_at`,
+`updated_at`, `archived_at`, `parent`, `refs` and `metadata`; every
+other key, `title` and `description` included, is a string in the
+`metadata` map. cue sets no defaults, so give a new task its `status`
+and `priority`.
 
 Statuses are `open|in-progress|complete|closed`; priorities
 `critical|high|normal|low`. `kind` is a free lowercase word on tasks
@@ -47,15 +55,17 @@ repository-wide information.
 - Pass `--context <address>` on every cue command. When no context
   resolves, reads widen to the scope and writes fail.
 - Give every new context a parent: `cue context create <slug>
-  --title ... --parent <address>`. Find it with `cue context tree`.
+  --set title=... --parent <address>`. Find it with `cue context tree`.
 - Create artifacts with `cue add -t <type> <name> -f KEY=VALUE`, the
   body on stdin through a quoted heredoc (`<<'EOF'`), never as an
-  argument. A repeated `-f` key becomes a list.
-- cue alone writes frontmatter. Change it with `cue update` (status,
-  title, priority, parent, refs, kind); edit only the body by hand and
-  leave the frontmatter block intact.
+  argument. `parent` and `refs` stay top level; every other key goes
+  under `metadata`, and a key may be given once.
+- cue alone writes frontmatter. Change it with `cue update`
+  (`--set KEY=VALUE`, `--unset KEY`, `--parent`, `--add-ref`); edit
+  only the body by hand and leave the frontmatter block intact.
 - Find artifacts with `cue list` (`--type`, `--filter KEY=VALUE`,
-  `--frontmatter`), never by grepping the store.
+  `--frontmatter`), never by grepping the store. Address metadata
+  with dots: `--filter metadata.status=open`.
 - Remove artifacts with `cue delete`, never `rm`; fix links to them
   first. Use `cue move` to rename, so references are rewritten.
 - Never add cue artifacts to a project repository.
