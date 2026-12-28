@@ -18,7 +18,7 @@ Every artifact lives inside one context:
 - `plan/<name>.md` (how): steps as GFM checkboxes; `parent` is the
   task it serves, or the context for a context-level plan.
 - `note/<name>.md` (thinking): ideas and open questions, nestable
-  (`note/ideas/<slug>.md`); `open`, then `complete` or `closed`.
+  (`note/ideas/<slug>.md`), with a `status` in its metadata.
 - `trace/<name>.md`: markdown about a revision (diagnostics,
   walkthroughs, hand-overs), stamped with `metadata.repo_id` and
   `metadata.commit_hash`.
@@ -31,13 +31,10 @@ Every artifact lives inside one context:
 Frontmatter has two tiers. The top level holds only `created_at`,
 `updated_at`, `archived_at`, `parent`, `refs` and `metadata`; every
 other key, `title` and `description` included, is a string in the
-`metadata` map. cue sets no defaults, so give a new task its `status`
-and `priority`.
-
-Statuses are `open|in-progress|complete|closed`; priorities
-`critical|high|normal|low`. `kind` is a free lowercase word on tasks
-and contexts. Contexts carry no status: cue derives what is
-outstanding from their tasks and children. An archived context still
+`metadata` map. cue sets no defaults and checks no values: the allowed
+statuses, priorities and kinds, and their defaults, come from the tools
+built on cue. Contexts carry no status; what is outstanding follows
+from their tasks and children. An archived context still
 resolves; list commands hide it unless given `--archived`.
 
 ## Addresses
