@@ -454,11 +454,16 @@ fn trace_artifacts_cannot_be_updated() {
     );
 }
 
+/// Entries that, with their key line, fill 62 of the 63 frontmatter lines an
+/// update may write: adding one entry plus the updated_at stamp then
+/// overflows the cap.
+const ENTRIES_AT_CAP: usize = 61;
+
 #[test]
 fn refs_that_push_frontmatter_past_the_read_cap_are_refused() {
     let env = fixture();
     let long = "palekiwi-labs/cue/mutation-api/note/long.md";
-    let refs: String = (0..61)
+    let refs: String = (0..ENTRIES_AT_CAP)
         .map(|i| format!("- palekiwi/palekiwi/gone-{i}\n"))
         .collect();
     write(&env, long, &format!("---\nrefs:\n{refs}---\n# Long\n"));
@@ -473,7 +478,9 @@ fn refs_that_push_frontmatter_past_the_read_cap_are_refused() {
 fn metadata_that_pushes_frontmatter_past_the_read_cap_is_refused() {
     let env = fixture();
     let long = "palekiwi-labs/cue/mutation-api/note/long.md";
-    let keys: String = (0..61).map(|i| format!("  key{i}: x\n")).collect();
+    let keys: String = (0..ENTRIES_AT_CAP)
+        .map(|i| format!("  key{i}: x\n"))
+        .collect();
     write(&env, long, &format!("---\nmetadata:\n{keys}---\n# Long\n"));
     fails(
         &env,

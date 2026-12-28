@@ -346,8 +346,9 @@ fn context_updates_and_archival_emit_changes_but_noops_do_not() {
     assert_eq!(calls[2].1["old"], calls[1].1["new"]);
     assert!(calls[2].1["new"].is_null());
     assert_ne!(calls[1].1["mutation_id"], calls[2].1["mutation_id"]);
+    let invalid_uppercase_key = "Status=complete";
     fx.cue()
-        .args(["update", address, "--set", "Status=complete"])
+        .args(["update", address, "--set", invalid_uppercase_key])
         .assert()
         .failure();
     assert_eq!(fx.calls().len(), 3);

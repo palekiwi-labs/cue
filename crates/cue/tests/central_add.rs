@@ -466,10 +466,9 @@ fn add_keeps_revision_metadata_off_other_markdown_types() -> anyhow::Result<()> 
             .join(format!("{cue_type}.md"));
         let metadata = read_frontmatter(&path)?;
 
-        assert!(metadata.get("metadata").is_none(), "{cue_type} got repo_id");
         assert!(
             metadata.get("metadata").is_none(),
-            "{cue_type} got commit_hash"
+            "{cue_type} got metadata, expected no repo_id or commit_hash stamp"
         );
     }
 
