@@ -200,7 +200,7 @@ fn list_emits_central_artifact_metadata_as_json() -> anyhow::Result<()> {
     assert_eq!(artifact["context"], "release");
     assert_eq!(artifact["type"], "note");
     assert_eq!(artifact["name"], "decisions.md");
-    assert_eq!(artifact["frontmatter"]["audience"], "operators");
+    assert_eq!(artifact["frontmatter"]["metadata"]["audience"], "operators");
     assert!(artifact.get("branch").is_none());
     assert!(artifact.get("commit_timestamp").is_none());
 
@@ -333,7 +333,7 @@ fn list_reads_markdown_metadata_inside_a_type_named_directory() -> anyhow::Resul
             "--context",
             "release",
             "--filter",
-            "audience=operators",
+            "metadata.audience=operators",
             "--frontmatter",
         ])
         .assert()
@@ -346,7 +346,7 @@ fn list_reads_markdown_metadata_inside_a_type_named_directory() -> anyhow::Resul
     assert_eq!(artifacts.as_array().map(Vec::len), Some(2));
     for artifact in artifacts.as_array().unwrap() {
         assert_eq!(artifact["type"], "note");
-        assert_eq!(artifact["frontmatter"]["audience"], "operators");
+        assert_eq!(artifact["frontmatter"]["metadata"]["audience"], "operators");
     }
     assert_eq!(artifacts[0]["name"], "bin/decisions.md");
     assert_eq!(artifacts[1]["name"], "review/decisions.md");
@@ -599,10 +599,10 @@ fn list_matches_any_repeated_artifact_type() -> anyhow::Result<()> {
 fn seed_context(env: &helpers::TestEnv, scope: &str, context: &str, task: &str) {
     let dir = env.cue_store().join(scope).join(context);
     std::fs::create_dir_all(dir.join("task")).unwrap();
-    std::fs::write(dir.join("context.md"), "---\ntitle: T\n---\n").unwrap();
+    std::fs::write(dir.join("context.md"), "---\nmetadata:\n  title: T\n---\n").unwrap();
     std::fs::write(
         dir.join("task").join(task),
-        "---\ntitle: T\nstatus: open\n---\n",
+        "---\nmetadata:\n  title: T\n  status: open\n---\n",
     )
     .unwrap();
 }
@@ -697,7 +697,7 @@ fn list_skips_archived_contexts_unless_asked_or_addressed() {
     seed_context(&env, "acme/widgets", "old", "stale.md");
     std::fs::write(
         env.cue_store().join("acme/widgets/old/context.md"),
-        "---\ntitle: T\narchived_at: 1\n---\n",
+        "---\narchived_at: 1\nmetadata:\n  title: T\n---\n",
     )
     .unwrap();
 

@@ -16,48 +16,21 @@ use std::path::{Path, PathBuf};
 use crate::artifact::FRONTMATTER_MAX_LINES;
 use crate::frontmatter;
 
-/// Values accepted for `status`.
-pub const STATUSES: &[&str] = &["open", "in-progress", "complete", "closed"];
-/// Values accepted for `priority`.
-pub const PRIORITIES: &[&str] = &["critical", "high", "normal", "low"];
+/// The keys cue keeps at the top level of frontmatter: the stamps it
+/// generates, the graph edges it interprets, and the metadata map.
+pub const TOP_LEVEL: &[&str] = &[
+    "created_at",
+    "updated_at",
+    "archived_at",
+    "parent",
+    "refs",
+    METADATA,
+];
+
+/// The top-level key holding the free string map owned by consumers.
+pub const METADATA: &str = "metadata";
 
 const ADDRESS_FORM: &str = "(<org>/<repo>/<context> or <org>/<repo>/<context>/<type>/<name>)";
-
-/// A frontmatter field an update can change.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Field {
-    Title,
-    Status,
-    Priority,
-    Description,
-    Parent,
-    Refs,
-    Kind,
-}
-
-impl Field {
-    /// The frontmatter key of the field.
-    pub fn key(self) -> &'static str {
-        match self {
-            Self::Title => "title",
-            Self::Status => "status",
-            Self::Priority => "priority",
-            Self::Description => "description",
-            Self::Parent => "parent",
-            Self::Refs => "refs",
-            Self::Kind => "kind",
-        }
-    }
-
-    /// The closed set of values the field accepts, if it has one.
-    pub fn values(self) -> Option<&'static [&'static str]> {
-        match self {
-            Self::Status => Some(STATUSES),
-            Self::Priority => Some(PRIORITIES),
-            _ => None,
-        }
-    }
-}
 
 /// The kinds of target an update can edit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,20 +49,6 @@ impl Target {
             Self::Plan => "plan",
             Self::Note => "note",
         }
-    }
-
-    /// The fields an update may change on this target.
-    pub fn fields(self) -> &'static [Field] {
-        use Field::*;
-        match self {
-            Self::Context => &[Title, Description, Parent, Refs, Kind],
-            Self::Task => &[Title, Status, Priority, Parent, Refs, Kind],
-            Self::Plan | Self::Note => &[Title, Status, Parent, Refs],
-        }
-    }
-
-    pub fn allows(self, field: Field) -> bool {
-        self.fields().contains(&field)
     }
 
     /// The target kinds a parent of this target may be.
@@ -187,13 +146,6 @@ pub enum Parent {
     Clear,
 }
 
-/// A change to the `kind` field.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Kind {
-    Set(String),
-    Clear,
-}
-
 /// A change to the `refs` list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refs {
@@ -220,42 +172,12 @@ impl Default for Refs {
 /// The changes requested by one update. Unset fields are left alone.
 #[derive(Clone, Debug, Default)]
 pub struct Request {
-    pub title: Option<String>,
-    pub status: Option<String>,
-    pub priority: Option<String>,
-    pub description: Option<String>,
     pub parent: Option<Parent>,
     pub refs: Refs,
-    pub kind: Option<Kind>,
-}
-
-impl Request {
-    fn scalars(&self) -> Vec<(Field, &str)> {
-        [
-            (Field::Title, &self.title),
-            (Field::Status, &self.status),
-            (Field::Priority, &self.priority),
-            (Field::Description, &self.description),
-        ]
-        .into_iter()
-        .filter_map(|(field, value)| value.as_deref().map(|value| (field, value)))
-        .collect()
-    }
-
-    /// The fields this request asks to change.
-    pub fn fields(&self) -> Vec<Field> {
-        let mut fields: Vec<Field> = self.scalars().into_iter().map(|(field, _)| field).collect();
-        if self.parent.is_some() {
-            fields.push(Field::Parent);
-        }
-        if self.refs != Refs::default() {
-            fields.push(Field::Refs);
-        }
-        if self.kind.is_some() {
-            fields.push(Field::Kind);
-        }
-        fields
-    }
+    /// Metadata keys to set, each to a string value.
+    pub set: Vec<(String, String)>,
+    /// Metadata keys to remove.
+    pub unset: Vec<String>,
 }
 
 /// The outcome of an update: every field whose value changed.
@@ -269,7 +191,7 @@ pub struct Mutation {
 /// One changed field. An absent value is `None`.
 #[derive(Debug, Serialize, PartialEq)]
 pub struct Change {
-    pub field: &'static str,
+    pub field: String,
     pub old: Option<Value>,
     pub new: Option<Value>,
 }
@@ -285,12 +207,7 @@ pub struct Change {
 pub fn update(store: &Path, address: &str, request: &Request, dry_run: bool) -> Result<Mutation> {
     let address = Address::parse(address)?;
     let target = address.target()?;
-    for field in request.fields() {
-        if !target.allows(field) {
-            bail!("--{} is not a field of {target}", field.key());
-        }
-    }
-    check_values(request)?;
+    check_request(request)?;
 
     let _lock = if dry_run { None } else { Some(lock(store)?) };
     let path = address.path(store);
@@ -301,26 +218,19 @@ pub fn update(store: &Path, address: &str, request: &Request, dry_run: bool) -> 
         .with_context(|| format!("could not read {}", path.display()))?;
     let current = frontmatter::validate(&text)
         .with_context(|| format!("cannot update {}", address.as_str()))?;
+    check_top_level(&current).with_context(|| format!("cannot update {}", address.as_str()))?;
 
     let mut edit = Edit {
         text: text.clone(),
         current: &current,
         changes: Vec::new(),
     };
-    for (field, value) in request.scalars() {
-        edit.set(field.key(), Some(Value::from(value)))?;
-    }
     match &request.parent {
         Some(Parent::Set(parent)) => {
             check_parent(store, &address, target, parent)?;
             edit.set("parent", Some(Value::from(parent.as_str())))?;
         }
         Some(Parent::Clear) => edit.set("parent", None)?,
-        None => {}
-    }
-    match &request.kind {
-        Some(Kind::Set(kind)) => edit.set("kind", Some(Value::from(kind.as_str())))?,
-        Some(Kind::Clear) => edit.set("kind", None)?,
         None => {}
     }
     if request.refs != Refs::default() {
@@ -330,6 +240,10 @@ pub fn update(store: &Path, address: &str, request: &Request, dry_run: bool) -> 
                 .then(|| Value::Sequence(list.into_iter().map(Value::from).collect()));
             edit.set("refs", value)?;
         }
+    }
+    edit.apply_metadata(request)?;
+    if !edit.changes.is_empty() {
+        edit.stamp(now()?)?;
     }
 
     let max_lines = FRONTMATTER_MAX_LINES - 1;
@@ -344,6 +258,12 @@ pub fn update(store: &Path, address: &str, request: &Request, dry_run: bool) -> 
         address: address.text,
         changes: edit.changes,
     })
+}
+
+fn now() -> Result<u64> {
+    Ok(std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_secs())
 }
 
 /// Set or clear a context's archive stamp under the mutation lock.
@@ -365,11 +285,7 @@ pub fn archive(store: &Path, address: &str, archived: bool) -> Result<Mutation> 
     let new = if archived {
         Some(match old {
             Some(value) => value.clone(),
-            None => Value::from(
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)?
-                    .as_secs(),
-            ),
+            None => Value::from(now()?),
         })
     } else {
         None
@@ -381,6 +297,7 @@ pub fn archive(store: &Path, address: &str, archived: bool) -> Result<Mutation> 
     };
     edit.set("archived_at", new)?;
     if !edit.changes.is_empty() {
+        edit.stamp(now()?)?;
         write_atomic(&path, &edit.text)?;
     }
     Ok(Mutation {
@@ -404,7 +321,7 @@ struct Edit<'a> {
 }
 
 impl Edit<'_> {
-    fn set(&mut self, key: &'static str, new: Option<Value>) -> Result<()> {
+    fn set(&mut self, key: &str, new: Option<Value>) -> Result<()> {
         let old = self
             .current
             .get(key)
@@ -413,7 +330,17 @@ impl Edit<'_> {
         if old == new {
             return Ok(());
         }
-        match &new {
+        self.replace_entry(key, new.as_ref())?;
+        self.changes.push(Change {
+            field: key.to_string(),
+            old,
+            new,
+        });
+        Ok(())
+    }
+
+    fn replace_entry(&mut self, key: &str, value: Option<&Value>) -> Result<()> {
+        match value {
             Some(value) => self.text = frontmatter::set(&self.text, key, value)?,
             None => {
                 if let Some(text) = frontmatter::unset(&self.text, key)? {
@@ -421,33 +348,111 @@ impl Edit<'_> {
                 }
             }
         }
-        self.changes.push(Change {
-            field: key,
-            old,
-            new,
-        });
         Ok(())
+    }
+
+    /// Apply the metadata sets and unsets of `request` to the metadata map,
+    /// recording one change per key whose value changed.
+    fn apply_metadata(&mut self, request: &Request) -> Result<()> {
+        if request.set.is_empty() && request.unset.is_empty() {
+            return Ok(());
+        }
+        let mut map = current_metadata(self.current)?;
+        let mut changed = false;
+        let edits = request
+            .set
+            .iter()
+            .map(|(key, value)| (key, Some(Value::from(value.as_str()))))
+            .chain(request.unset.iter().map(|key| (key, None)));
+        for (key, new) in edits {
+            let name = Value::from(key.as_str());
+            let old = map.get(&name).cloned();
+            if old == new {
+                continue;
+            }
+            match &new {
+                Some(value) => {
+                    map.insert(name, value.clone());
+                }
+                None => {
+                    map.shift_remove(&name);
+                }
+            }
+            changed = true;
+            self.changes.push(Change {
+                field: format!("{METADATA}.{key}"),
+                old,
+                new,
+            });
+        }
+        if changed {
+            let value = (!map.is_empty()).then_some(Value::Mapping(map));
+            self.replace_entry(METADATA, value.as_ref())?;
+        }
+        Ok(())
+    }
+
+    fn stamp(&mut self, at: u64) -> Result<()> {
+        self.replace_entry("updated_at", Some(&Value::from(at)))
     }
 }
 
-fn check_values(request: &Request) -> Result<()> {
-    for (field, value) in request.scalars() {
-        if let Some(values) = field.values() {
-            if !values.contains(&value) {
-                bail!(
-                    "invalid value '{value}' for --{}\n  [possible values: {}]",
-                    field.key(),
-                    values.join(", ")
-                );
-            }
-        } else if value.trim().is_empty() {
-            bail!("--{} must not be empty", field.key());
-        } else if value.contains(['\n', '\r']) {
-            bail!("--{} must be a single line", field.key());
+/// The metadata map of a frontmatter mapping, absent being empty. Entries
+/// cue did not write, whatever their shape, are returned as they are so an
+/// edit of other keys keeps them intact.
+fn current_metadata(current: &Mapping) -> Result<Mapping> {
+    match current.get(METADATA) {
+        None | Some(Value::Null) => Ok(Mapping::new()),
+        Some(Value::Mapping(map)) => Ok(map.clone()),
+        Some(_) => bail!("{METADATA} is not a map"),
+    }
+}
+
+/// Refuse frontmatter holding a top-level key cue does not keep there.
+pub fn check_top_level(current: &Mapping) -> Result<()> {
+    for key in current.keys() {
+        let name = key.as_str().unwrap_or_default();
+        if !TOP_LEVEL.contains(&name) {
+            bail!(
+                "top-level key '{name}' is not allowed; move it under {METADATA}\n  \
+                 [top level: {}]",
+                TOP_LEVEL.join(", ")
+            );
         }
     }
-    if let Some(Kind::Set(kind)) = &request.kind {
-        check_kind(kind)?;
+    Ok(())
+}
+
+/// Build a metadata map from `key=value` pairs supplied through `flag`,
+/// checking each key and refusing repeated keys and multi-line values.
+///
+/// Values are stored as strings, never coerced to numbers or booleans: the
+/// map is owned by consumers, who decide what a value means, and a value
+/// such as a numeric commit hash must read back exactly as written.
+pub fn metadata_map(pairs: &[(String, String)], flag: &str) -> Result<Mapping> {
+    let mut map = Mapping::new();
+    for (key, value) in pairs {
+        check_metadata_key(key)?;
+        if value.contains(['\n', '\r']) {
+            bail!("{flag} {key} must be a single line");
+        }
+        if map
+            .insert(Value::from(key.as_str()), Value::from(value.as_str()))
+            .is_some()
+        {
+            bail!("{flag} names {key} more than once");
+        }
+    }
+    Ok(map)
+}
+
+fn check_request(request: &Request) -> Result<()> {
+    let set = metadata_map(&request.set, "--set")?;
+    for key in &request.unset {
+        check_metadata_key(key)?;
+        if set.contains_key(key.as_str()) {
+            bail!("--set and --unset both name {key}");
+        }
     }
     if let Refs::Edit { add, remove } = &request.refs
         && let Some(both) = add.iter().find(|item| remove.contains(item))
@@ -457,18 +462,25 @@ fn check_values(request: &Request) -> Result<()> {
     Ok(())
 }
 
-/// A kind is a lowercase word that starts with a letter and holds only
-/// letters, digits and `-`, and that YAML reads back as a string.
-pub fn check_kind(kind: &str) -> Result<()> {
-    let word = kind.starts_with(|c: char| c.is_ascii_lowercase())
-        && kind
+/// Check a metadata key. A valid key:
+///
+/// - starts with a lowercase letter;
+/// - holds only lowercase letters, digits, `-` and `_`;
+/// - reads back from YAML as a string, so `true` or `null` are refused;
+/// - is not a top-level key.
+pub fn check_metadata_key(key: &str) -> Result<()> {
+    let word = key.starts_with(|c: char| c.is_ascii_lowercase())
+        && key
             .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
-    let string = matches!(serde_yaml::from_str::<Value>(kind), Ok(Value::String(_)));
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_'));
+    let string = matches!(serde_yaml::from_str::<Value>(key), Ok(Value::String(_)));
     if !word || !string {
         bail!(
-            "invalid kind '{kind}'\n  [a lowercase word: a-z, 0-9 and '-', starting with a letter]"
+            "invalid metadata key '{key}'\n  [a lowercase word: a-z, 0-9, '-' and '_', starting with a letter]"
         );
+    }
+    if TOP_LEVEL.contains(&key) {
+        bail!("'{key}' is a top-level key, not a metadata key");
     }
     Ok(())
 }
@@ -620,22 +632,19 @@ mod tests {
     impl Store {
         fn new() -> Self {
             let store = Self(TempDir::new().unwrap());
-            store.write("a/b/ctx/context.md", "---\ntitle: T\ncreated_at: 1\n---\n");
-            store.write(
-                "a/b/other/context.md",
-                "---\ntitle: T\nparent: a/b/ctx\n---\n",
-            );
+            store.write("a/b/ctx/context.md", "---\ncreated_at: 1\n---\n");
+            store.write("a/b/other/context.md", "---\nparent: a/b/ctx\n---\n");
             store.write(
                 "a/b/ctx/task/foo.md",
-                "---\ntitle: Foo\nstatus: open\nrefs:\n- a/b/other\n- a/b/gone\ncreated_at: 1\n---\n# Foo\n\nbody\n",
+                "---\nrefs:\n- a/b/other\n- a/b/gone\nmetadata:\n  status: open\ncreated_at: 1\n---\n# Foo\n\nbody\n",
             );
             store.write(
                 "a/b/ctx/task/sub.md",
-                "---\nstatus: open\nparent: a/b/ctx/task/foo.md\n---\n",
+                "---\nparent: a/b/ctx/task/foo.md\n---\n",
             );
-            store.write("a/b/ctx/note/idea.md", "---\nstatus: open\n---\n");
-            store.write("a/b/ctx/plan/impl.md", "---\nstatus: open\n---\n");
-            store.write("a/b/ctx/trace/handoff.md", "---\nrepo_id: x\n---\n");
+            store.write("a/b/ctx/note/idea.md", "---\ncreated_at: 1\n---\n");
+            store.write("a/b/ctx/plan/impl.md", "---\ncreated_at: 1\n---\n");
+            store.write("a/b/ctx/trace/handoff.md", "---\ncreated_at: 1\n---\n");
             store
         }
 
@@ -664,12 +673,33 @@ mod tests {
 
     const FOO: &str = "a/b/ctx/task/foo.md";
 
-    fn change(field: &'static str, old: Option<&str>, new: Option<&str>) -> Change {
+    fn change(field: &str, old: Option<&str>, new: Option<&str>) -> Change {
         Change {
-            field,
+            field: field.to_string(),
             old: old.map(Value::from),
             new: new.map(Value::from),
         }
+    }
+
+    fn set(key: &str, value: &str) -> Request {
+        Request {
+            set: vec![(key.into(), value.into())],
+            ..Default::default()
+        }
+    }
+
+    fn unset(key: &str) -> Request {
+        Request {
+            unset: vec![key.into()],
+            ..Default::default()
+        }
+    }
+
+    fn without_stamp(text: &str) -> String {
+        text.lines()
+            .filter(|line| !line.starts_with("updated_at: "))
+            .map(|line| format!("{line}\n"))
+            .collect()
     }
 
     #[test]
@@ -700,39 +730,159 @@ mod tests {
     }
 
     #[test]
-    fn status_change_writes_only_that_line() {
+    fn set_replaces_a_metadata_value_and_stamps_updated_at() {
         let store = Store::new();
         let before = store.read(FOO);
-        let mutation = store
+        let mutation = store.update(FOO, set("status", "complete")).unwrap();
+        assert_eq!(mutation.address, FOO);
+        assert_eq!(
+            mutation.changes,
+            vec![change("metadata.status", Some("open"), Some("complete"))]
+        );
+        let after = store.read(FOO);
+        assert_eq!(
+            without_stamp(&after),
+            before.replace("status: open", "status: complete")
+        );
+        let stamped = frontmatter::validate(&after).unwrap();
+        assert!(stamped["updated_at"].as_u64().unwrap() > 1);
+    }
+
+    #[test]
+    fn set_adds_a_key_as_a_string_without_coercion() {
+        let store = Store::new();
+        let mutation = store.update(FOO, set("count", "3")).unwrap();
+        assert_eq!(
+            mutation.changes,
+            vec![change("metadata.count", None, Some("3"))]
+        );
+        let parsed = frontmatter::validate(&store.read(FOO)).unwrap();
+        assert_eq!(parsed["metadata"]["count"], Value::from("3"));
+        assert_eq!(parsed["metadata"]["status"], Value::from("open"));
+    }
+
+    #[test]
+    fn set_creates_the_metadata_map() {
+        let store = Store::new();
+        store
+            .update("a/b/ctx/note/idea.md", set("kind", "design"))
+            .unwrap();
+        let text = store.read("a/b/ctx/note/idea.md");
+        assert!(text.contains("metadata:\n  kind: design\n"), "{text}");
+    }
+
+    #[test]
+    fn unset_removes_a_key_and_an_emptied_map() {
+        let store = Store::new();
+        let mutation = store.update(FOO, unset("status")).unwrap();
+        assert_eq!(
+            mutation.changes,
+            vec![change("metadata.status", Some("open"), None)]
+        );
+        let text = store.read(FOO);
+        assert!(!text.contains("metadata"), "{text}");
+        assert!(text.ends_with("---\n# Foo\n\nbody\n"));
+    }
+
+    #[test]
+    fn set_and_unset_of_one_key_is_refused() {
+        let store = Store::new();
+        let request = Request {
+            set: vec![("status".into(), "x".into())],
+            unset: vec!["status".into()],
+            ..Default::default()
+        };
+        assert_eq!(
+            store.error(FOO, request),
+            "--set and --unset both name status"
+        );
+    }
+
+    #[test]
+    fn metadata_keys_must_be_lowercase_words() {
+        let store = Store::new();
+        for key in ["Status", "1st", "_a", "a.b", "", "-x", "true", "null"] {
+            let error = store.error(FOO, set(key, "x"));
+            assert!(error.starts_with("invalid metadata key"), "{key}: {error}");
+            let error = store.error(FOO, unset(key));
+            assert!(error.starts_with("invalid metadata key"), "{key}: {error}");
+        }
+        store.update(FOO, set("merge-2", "x")).unwrap();
+        store.update(FOO, set("repo_id", "x")).unwrap();
+    }
+
+    #[test]
+    fn top_level_keys_are_refused_as_metadata_keys() {
+        let store = Store::new();
+        for key in [
+            "parent",
+            "refs",
+            "metadata",
+            "created_at",
+            "updated_at",
+            "archived_at",
+        ] {
+            assert_eq!(
+                store.error(FOO, set(key, "x")),
+                format!("'{key}' is a top-level key, not a metadata key")
+            );
+        }
+    }
+
+    #[test]
+    fn multi_line_values_are_refused() {
+        let store = Store::new();
+        assert_eq!(
+            store.error(FOO, set("status", "a\nb")),
+            "--set status must be a single line"
+        );
+    }
+
+    #[test]
+    fn unknown_top_level_keys_are_refused() {
+        let store = Store::new();
+        store.write("a/b/ctx/task/old.md", "---\nstatus: open\n---\n");
+        let error = store.error("a/b/ctx/task/old.md", set("status", "closed"));
+        assert!(
+            error.contains("top-level key 'status' is not allowed"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn non_string_metadata_is_kept_intact() {
+        let store = Store::new();
+        let n = "a/b/ctx/task/n.md";
+        store.write(n, "---\nmetadata:\n  count: 3\n  tags:\n  - a\n---\n");
+        store
             .update(
-                FOO,
+                n,
                 Request {
-                    status: Some("complete".into()),
+                    parent: Some(Parent::Set("a/b/ctx".into())),
                     ..Default::default()
                 },
             )
             .unwrap();
-        assert_eq!(mutation.address, FOO);
-        assert_eq!(
-            mutation.changes,
-            vec![change("status", Some("open"), Some("complete"))]
-        );
-        assert_eq!(
-            store.read(FOO),
-            before.replace("status: open", "status: complete")
-        );
+        store.update(n, set("status", "open")).unwrap();
+        let parsed = frontmatter::validate(&store.read(n)).unwrap();
+        assert_eq!(parsed["metadata"]["count"], Value::from(3));
+        assert_eq!(parsed["metadata"]["tags"][0], Value::from("a"));
+        assert_eq!(parsed["metadata"]["status"], Value::from("open"));
+        let mutation = store.update(n, set("count", "4")).unwrap();
+        assert_eq!(mutation.changes[0].old, Some(Value::from(3)));
     }
 
     #[test]
     fn unchanged_values_write_nothing() {
         let store = Store::new();
         let path = store.path().join(FOO);
-        let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
+        let before = store.read(FOO);
         let mutation = store
             .update(
                 FOO,
                 Request {
-                    status: Some("open".into()),
+                    set: vec![("status".into(), "open".into())],
+                    unset: vec!["missing".into()],
                     refs: Refs::Edit {
                         add: vec!["a/b/other".into()],
                         remove: vec!["a/b/none".into()],
@@ -742,21 +892,14 @@ mod tests {
             )
             .unwrap();
         assert!(mutation.changes.is_empty());
-        assert_eq!(
-            std::fs::metadata(&path).unwrap().modified().unwrap(),
-            modified
-        );
+        assert_eq!(std::fs::read_to_string(path).unwrap(), before);
     }
 
     #[test]
     fn dry_run_reports_without_writing() {
         let store = Store::new();
         let before = store.read(FOO);
-        let request = Request {
-            status: Some("closed".into()),
-            ..Default::default()
-        };
-        let mutation = update(store.path(), FOO, &request, true).unwrap();
+        let mutation = update(store.path(), FOO, &set("status", "closed"), true).unwrap();
         assert_eq!(mutation.changes.len(), 1);
         assert_eq!(store.read(FOO), before);
         assert!(!store.path().join(".state").exists());
@@ -780,7 +923,7 @@ mod tests {
         assert!(
             store
                 .read(FOO)
-                .contains("refs:\n- a/b/other\n- a/b/ctx/note/idea.md\ncreated_at: 1\n")
+                .contains("refs:\n- a/b/other\n- a/b/ctx/note/idea.md\nmetadata:")
         );
     }
 
@@ -805,7 +948,7 @@ mod tests {
     fn replacing_refs_repairs_a_value_that_is_not_a_list() {
         let store = Store::new();
         let scalar = "a/b/ctx/note/scalar.md";
-        store.write(scalar, "---\nstatus: open\nrefs: a/b/other\n---\n");
+        store.write(scalar, "---\nrefs: a/b/other\n---\n");
         let error = store.error(
             scalar,
             Request {
@@ -829,25 +972,9 @@ mod tests {
             .unwrap();
         assert_eq!(mutation.changes[0].old, Some(Value::from("a/b/other")));
         assert_eq!(
-            store.read(scalar),
-            "---\nstatus: open\nrefs:\n- a/b/other\n---\n"
+            without_stamp(&store.read(scalar)),
+            "---\nrefs:\n- a/b/other\n---\n"
         );
-
-        store.write(scalar, "---\nstatus: open\nrefs: a/b/other\n---\n");
-        let mutation = store
-            .update(
-                scalar,
-                Request {
-                    refs: Refs::Clear,
-                    ..Default::default()
-                },
-            )
-            .unwrap();
-        assert_eq!(
-            mutation.changes,
-            vec![change("refs", Some("a/b/other"), None)]
-        );
-        assert_eq!(store.read(scalar), "---\nstatus: open\n---\n");
     }
 
     #[test]
@@ -864,52 +991,23 @@ mod tests {
     }
 
     #[test]
-    fn fields_outside_the_target_schema_are_refused() {
+    fn metadata_can_be_set_on_every_updatable_target() {
         let store = Store::new();
-        let error = store.error(
-            "a/b/ctx/plan/impl.md",
-            Request {
-                priority: Some("high".into()),
-                ..Default::default()
-            },
-        );
-        assert_eq!(error, "--priority is not a field of plan");
-        let error = store.error(
+        for address in [
             "a/b/ctx",
-            Request {
-                status: Some("complete".into()),
-                ..Default::default()
-            },
-        );
-        assert_eq!(error, "--status is not a field of context");
-    }
-
-    #[test]
-    fn enum_values_are_checked() {
-        let store = Store::new();
-        let error = store.error(
             FOO,
-            Request {
-                status: Some("done".into()),
-                ..Default::default()
-            },
-        );
-        assert_eq!(
-            error,
-            "invalid value 'done' for --status\n  [possible values: open, in-progress, complete, closed]"
-        );
+            "a/b/ctx/plan/impl.md",
+            "a/b/ctx/note/idea.md",
+        ] {
+            let mutation = store.update(address, set("priority", "high")).unwrap();
+            assert_eq!(mutation.changes.len(), 1, "{address}");
+        }
     }
 
     #[test]
     fn unsupported_types_are_refused() {
         let store = Store::new();
-        let error = store.error(
-            "a/b/ctx/trace/handoff.md",
-            Request {
-                status: Some("open".into()),
-                ..Default::default()
-            },
-        );
+        let error = store.error("a/b/ctx/trace/handoff.md", set("status", "open"));
         assert_eq!(error, "trace artifacts cannot be updated");
     }
 
@@ -972,7 +1070,10 @@ mod tests {
             mutation.changes,
             vec![change("parent", Some("a/b/ctx"), None)]
         );
-        assert_eq!(store.read("a/b/other/context.md"), "---\ntitle: T\n---\n");
+        assert_eq!(
+            without_stamp(&store.read("a/b/other/context.md")),
+            "---\n---\n"
+        );
     }
 
     #[test]
@@ -980,15 +1081,9 @@ mod tests {
         let store = Store::new();
         store.write(
             "a/b/ctx/task/dup.md",
-            "---\nstatus: open\nstatus: closed\n---\n",
+            "---\nparent: a/b/ctx\nparent: a/b/other\n---\n",
         );
-        let error = store.error(
-            "a/b/ctx/task/dup.md",
-            Request {
-                title: Some("x".into()),
-                ..Default::default()
-            },
-        );
+        let error = store.error("a/b/ctx/task/dup.md", set("status", "x"));
         assert!(
             error.contains("appears more than once") || error.contains("duplicate"),
             "{error}"
@@ -998,13 +1093,7 @@ mod tests {
     #[test]
     fn missing_targets_are_reported() {
         let store = Store::new();
-        let error = store.error(
-            "a/b/ctx/task/missing.md",
-            Request {
-                status: Some("open".into()),
-                ..Default::default()
-            },
-        );
+        let error = store.error("a/b/ctx/task/missing.md", set("status", "open"));
         assert_eq!(error, "no task at a/b/ctx/task/missing.md");
     }
 
@@ -1012,15 +1101,8 @@ mod tests {
     fn frontmatter_is_kept_within_the_read_cap() {
         let store = Store::new();
         let note = |lines: usize| {
-            let keys: String = (1..lines).map(|i| format!("key{i}: x\n")).collect();
-            format!("---\nstatus: open\n{keys}---\n# Note\n")
-        };
-        let request = || Request {
-            refs: Refs::Edit {
-                add: vec!["a/b/other".into()],
-                remove: vec![],
-            },
-            ..Default::default()
+            let keys: String = (1..lines).map(|i| format!("  key{i}: x\n")).collect();
+            format!("---\nupdated_at: 1\nmetadata:\n{keys}---\n# Note\n")
         };
         let idea = "a/b/ctx/note/idea.md";
 
@@ -1029,7 +1111,7 @@ mod tests {
         for dry_run in [true, false] {
             let error = format!(
                 "{:#}",
-                update(store.path(), idea, &request(), dry_run).unwrap_err()
+                update(store.path(), idea, &set("extra", "x"), dry_run).unwrap_err()
             );
             assert_eq!(
                 error,
@@ -1042,7 +1124,7 @@ mod tests {
         }
 
         store.write(idea, &note(FRONTMATTER_MAX_LINES - 3));
-        store.update(idea, request()).unwrap();
+        store.update(idea, set("extra", "x")).unwrap();
         let path = store.path().join(idea);
         assert!(crate::artifact::extract_frontmatter_yaml(&path).is_some());
     }

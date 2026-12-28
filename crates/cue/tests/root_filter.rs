@@ -105,7 +105,11 @@ fn tree_root_hidden_itself_promotes_its_shown_descendants() {
 fn seed_task(env: &helpers::TestEnv, context: &str, name: &str) {
     let dir = env.cue_store().join(context).join("task");
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join(name), "---\ncreated_at: 1\nstatus: open\n---\n").unwrap();
+    std::fs::write(
+        dir.join(name),
+        "---\ncreated_at: 1\nmetadata:\n  status: open\n---\n",
+    )
+    .unwrap();
 }
 
 #[test]
@@ -125,7 +129,7 @@ fn list_root_returns_artifacts_of_member_contexts() {
             "-t",
             "task",
             "--filter",
-            "status=open",
+            "metadata.status=open",
             "--json",
         ])
         .assert()

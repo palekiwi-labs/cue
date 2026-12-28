@@ -235,9 +235,9 @@ fn unmatched_and_unknown_defaults_are_distinct() {
 fn named_pinned_listing_filters_before_limit_without_reading_unpinned_contexts() {
     let env = helpers::TestEnv::new();
     env.setup_repo_with_origin();
-    for (slug, title) in [("alpha", "work"), ("beta", "coord"), ("gamma", "coord")] {
+    for (slug, role) in [("alpha", "work"), ("beta", "coord"), ("gamma", "coord")] {
         env.command()
-            .args(["context", "create", slug, "--title", title])
+            .args(["context", "create", slug, "--set", &format!("role={role}")])
             .assert()
             .success();
         env.command()
@@ -261,7 +261,7 @@ fn named_pinned_listing_filters_before_limit_without_reading_unpinned_contexts()
             "list",
             "--pinned",
             "--filter",
-            "title=coord",
+            "metadata.role=coord",
             "--limit",
             "1",
         ])

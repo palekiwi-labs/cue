@@ -31,18 +31,18 @@ fn fixture() -> helpers::TestEnv {
     write(
         &env,
         FOO,
-        "---\nstatus: open\nrefs:\n- palekiwi-labs/cue/mutation-api/note/idea.md\n---\n",
+        "---\nmetadata:\n  status: open\nrefs:\n- palekiwi-labs/cue/mutation-api/note/idea.md\n---\n",
     );
     write(
         &env,
         IMPL,
         "---\nparent: palekiwi-labs/cue/mutation-api/task/foo.md\n---\n",
     );
-    write(&env, IDEA, "---\nstatus: open\n---\n");
+    write(&env, IDEA, "---\nmetadata:\n  status: open\n---\n");
     write(
         &env,
         DUP,
-        "---\nstatus: open\nrefs:\n- palekiwi-labs/cue/mutation-api/note/dup.md\n---\n",
+        "---\nmetadata:\n  status: open\nrefs:\n- palekiwi-labs/cue/mutation-api/note/dup.md\n---\n",
     );
     write(&env, HANDOFF, "---\nrepo_id: x\n---\n");
     write(

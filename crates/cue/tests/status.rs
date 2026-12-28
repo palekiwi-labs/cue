@@ -15,8 +15,8 @@ fn status_json_describes_an_explicit_central_context() -> anyhow::Result<()> {
             "context",
             "create",
             "release",
-            "--title",
-            "Release cue",
+            "--set",
+            "description=Release cue",
             "--parent",
             "acme/widgets/roadmap",
         ])
@@ -34,8 +34,9 @@ fn status_json_describes_an_explicit_central_context() -> anyhow::Result<()> {
     let status: Value = serde_json::from_slice(&output)?;
 
     assert_eq!(status["context"], "release");
-    assert_eq!(status["title"], "Release cue");
-    assert_eq!(status["kind"], Value::Null);
+    assert_eq!(status["metadata"]["description"], "Release cue");
+    assert_eq!(status["metadata"]["kind"], Value::Null);
+    assert!(status.get("title").is_none());
     assert!(status.get("mode").is_none());
     assert_eq!(status["parent"], "acme/widgets/roadmap");
     assert_eq!(status["store"], env.cue_store().to_str().unwrap());

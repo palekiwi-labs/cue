@@ -38,8 +38,11 @@ fn plant_log_entry(context_dir: &Path, timestamp: u64) {
 fn plant_unreadable_context(scope_dir: &Path, slug: &str) {
     let context_dir = scope_dir.join(slug);
     std::fs::create_dir_all(&context_dir).expect("Failed to create context dir");
-    std::fs::write(context_dir.join("context.md"), "---\ntitle: broken\n---\n")
-        .expect("Failed to write context.md");
+    std::fs::write(
+        context_dir.join("context.md"),
+        "---\nmetadata:\n  title: broken\n---\n",
+    )
+    .expect("Failed to write context.md");
 }
 
 /// Run a JSON listing and hand back its contexts as an array.
@@ -74,10 +77,10 @@ fn context_list_json_reports_central_context_metadata() -> anyhow::Result<()> {
             "context",
             "create",
             "release",
-            "--title",
-            "Release cue",
-            "--description",
-            "Coordinate the release",
+            "--set",
+            "title=Release cue",
+            "--set",
+            "description=Coordinate the release",
             "--parent",
             "acme/widgets/roadmap",
             "--ref",
@@ -109,8 +112,8 @@ fn context_list_json_reports_central_context_metadata() -> anyhow::Result<()> {
 
     assert_eq!(context["context"], "release");
     assert_eq!(context["scope"], "acme/widgets");
-    assert_eq!(context["title"], "Release cue");
-    assert_eq!(context["description"], "Coordinate the release");
+    assert_eq!(context["metadata"]["title"], "Release cue");
+    assert_eq!(context["metadata"]["description"], "Coordinate the release");
     assert!(context["created_at"].as_u64().is_some());
     assert_eq!(context["parent"], "acme/widgets/roadmap");
     assert_eq!(context["refs"][0], "acme/widgets/architecture");
@@ -732,15 +735,14 @@ fn context_list_json_fields_are_unchanged_by_selection() -> anyhow::Result<()> {
                 "archived_at",
                 "context",
                 "created_at",
-                "description",
-                "kind",
                 "last_logged_at",
+                "metadata",
                 "parent",
                 "path",
                 "pinned",
                 "refs",
                 "scope",
-                "title",
+                "updated_at",
             ]
         );
     }
@@ -1193,10 +1195,10 @@ fn context_list_pinned_json_reports_full_rows() -> anyhow::Result<()> {
             "context",
             "create",
             "release",
-            "--title",
-            "Release cue",
-            "--description",
-            "Coordinate the release",
+            "--set",
+            "title=Release cue",
+            "--set",
+            "description=Coordinate the release",
         ])
         .assert()
         .success();
@@ -1215,8 +1217,8 @@ fn context_list_pinned_json_reports_full_rows() -> anyhow::Result<()> {
 
     assert_eq!(context["context"], "release");
     assert_eq!(context["scope"], "acme/widgets");
-    assert_eq!(context["title"], "Release cue");
-    assert_eq!(context["description"], "Coordinate the release");
+    assert_eq!(context["metadata"]["title"], "Release cue");
+    assert_eq!(context["metadata"]["description"], "Coordinate the release");
     assert_eq!(context["last_logged_at"], 1_700_000_000_u64);
     assert_eq!(
         context["path"],
@@ -1241,15 +1243,14 @@ fn context_list_pinned_json_reports_full_rows() -> anyhow::Result<()> {
             "archived_at",
             "context",
             "created_at",
-            "description",
-            "kind",
             "last_logged_at",
+            "metadata",
             "parent",
             "path",
             "pinned",
             "refs",
             "scope",
-            "title",
+            "updated_at",
         ]
     );
 
@@ -1670,10 +1671,10 @@ fn context_list_filters_plain_output_on_every_predicate() {
                 "context",
                 "create",
                 slug,
-                "--title",
-                title,
-                "--description",
-                description,
+                "--set",
+                &format!("title={title}"),
+                "--set",
+                &format!("description={description}"),
             ])
             .assert()
             .success();
@@ -1684,9 +1685,9 @@ fn context_list_filters_plain_output_on_every_predicate() {
             "context",
             "list",
             "--filter",
-            "title=work",
+            "metadata.title=work",
             "--filter",
-            "description=build",
+            "metadata.description=build",
         ])
         .assert()
         .success()
@@ -1709,28 +1710,33 @@ fn context_list_filter_treats_absent_metadata_as_no_value() {
             "context",
             "create",
             "described",
-            "--description",
-            "review",
-            "--title",
-            "Quarterly release review",
+            "--set",
+            "description=review",
+            "--set",
+            "title=Quarterly release review",
         ])
         .assert()
         .success();
 
     env.command()
-        .args(["context", "list", "--filter", "description=review"])
+        .args(["context", "list", "--filter", "metadata.description=review"])
         .assert()
         .success()
         .stdout("acme/widgets/described\n");
 
     env.command()
-        .args(["context", "list", "--filter", "description!=review"])
+        .args([
+            "context",
+            "list",
+            "--filter",
+            "metadata.description!=review",
+        ])
         .assert()
         .success()
         .stdout("acme/widgets/bare\n");
 
     env.command()
-        .args(["context", "list", "--filter", "title~=release"])
+        .args(["context", "list", "--filter", "metadata.title~=release"])
         .assert()
         .success()
         .stdout("acme/widgets/described\n");
@@ -1774,7 +1780,13 @@ fn context_list_filters_before_applying_the_limit() {
         ("omega", "coord"),
     ] {
         env.command()
-            .args(["context", "create", slug, "--title", title])
+            .args([
+                "context",
+                "create",
+                slug,
+                "--set",
+                &format!("title={title}"),
+            ])
             .assert()
             .success();
     }
@@ -1782,7 +1794,14 @@ fn context_list_filters_before_applying_the_limit() {
     // Both matches sort behind two non-matching contexts, so a limit of one
     // over the unfiltered listing would report nothing.
     env.command()
-        .args(["context", "list", "--filter", "title=coord", "--limit", "1"])
+        .args([
+            "context",
+            "list",
+            "--filter",
+            "metadata.title=coord",
+            "--limit",
+            "1",
+        ])
         .assert()
         .success()
         .stdout("acme/widgets/gamma\n");
@@ -1796,7 +1815,13 @@ fn context_list_filters_the_pinned_working_set() -> anyhow::Result<()> {
     env.setup_repo_with_origin();
     for (slug, title) in [("alpha", "work"), ("beta", "reference"), ("gamma", "work")] {
         env.command()
-            .args(["context", "create", slug, "--title", title])
+            .args([
+                "context",
+                "create",
+                slug,
+                "--set",
+                &format!("title={title}"),
+            ])
             .assert()
             .success();
     }
@@ -1810,7 +1835,13 @@ fn context_list_filters_the_pinned_working_set() -> anyhow::Result<()> {
     // gamma matches the filter but is unpinned; beta is pinned but does not
     // match.
     env.command()
-        .args(["context", "list", "--pinned", "--filter", "title=work"])
+        .args([
+            "context",
+            "list",
+            "--pinned",
+            "--filter",
+            "metadata.title=work",
+        ])
         .assert()
         .success()
         .stdout("acme/widgets/alpha\n");
@@ -1823,7 +1854,7 @@ fn context_list_filters_the_pinned_working_set() -> anyhow::Result<()> {
             "--pinned",
             "--json",
             "--filter",
-            "title=work",
+            "metadata.title=work",
         ],
     )?;
     assert_eq!(contexts.len(), 1);
@@ -1841,7 +1872,13 @@ fn context_list_orders_filtered_contexts_by_recency() {
     env.setup_repo_with_origin();
     for (slug, title) in [("alpha", "work"), ("beta", "work"), ("gamma", "reference")] {
         env.command()
-            .args(["context", "create", slug, "--title", title])
+            .args([
+                "context",
+                "create",
+                slug,
+                "--set",
+                &format!("title={title}"),
+            ])
             .assert()
             .success();
     }
@@ -1855,7 +1892,7 @@ fn context_list_orders_filtered_contexts_by_recency() {
             "context",
             "list",
             "--filter",
-            "title=work",
+            "metadata.title=work",
             "--sort",
             "recency",
         ])
@@ -1865,20 +1902,22 @@ fn context_list_orders_filtered_contexts_by_recency() {
 }
 
 #[test]
-fn context_list_and_status_report_kind_but_not_mode() -> anyhow::Result<()> {
+fn context_list_and_status_report_metadata_kind() -> anyhow::Result<()> {
     let env = helpers::TestEnv::new();
     env.setup_repo_with_origin();
     let dir = env.cue_store().join("acme/widgets/legacy");
     std::fs::create_dir_all(&dir)?;
     std::fs::write(
         dir.join("context.md"),
-        "---\ntitle: Legacy\nkind: coord\nmode: build\ncreated_at: 1\n---\n",
+        "---\ncreated_at: 1\nmetadata:\n  title: Legacy\n  kind: coord\n---\n",
     )?;
 
     let contexts = list_json(&env, &["context", "list", "--json"])?;
     assert_eq!(contexts.len(), 1);
-    assert_eq!(contexts[0]["title"], "Legacy");
-    assert_eq!(contexts[0]["kind"], "coord");
+    assert_eq!(contexts[0]["metadata"]["title"], "Legacy");
+    assert_eq!(contexts[0]["metadata"]["kind"], "coord");
+    assert!(contexts[0].get("title").is_none());
+    assert!(contexts[0].get("kind").is_none());
     assert!(contexts[0].get("mode").is_none());
 
     let output = env
@@ -1890,8 +1929,10 @@ fn context_list_and_status_report_kind_but_not_mode() -> anyhow::Result<()> {
         .stdout
         .clone();
     let status: Value = serde_json::from_slice(&output)?;
-    assert_eq!(status["title"], "Legacy");
-    assert_eq!(status["kind"], "coord");
+    assert_eq!(status["metadata"]["title"], "Legacy");
+    assert_eq!(status["metadata"]["kind"], "coord");
+    assert!(status.get("title").is_none());
+    assert!(status.get("kind").is_none());
     assert!(status.get("mode").is_none());
 
     let output = env

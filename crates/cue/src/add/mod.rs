@@ -84,19 +84,6 @@ fn add_central_markdown(
 
     let (context_dir, resolved) = central_context_dir(root, context, store_root)?;
 
-    // A task is the only artifact that can be done, so it is the only type
-    // given lifecycle defaults. A task is created deliberately with a defined
-    // goal, so it starts `open` rather than awaiting triage, and unranked
-    // (`normal`) until an operator decides otherwise; stamping both keeps
-    // every task filterable on status and priority without forcing a caller
-    // to supply them.
-    if cue_type == "task" {
-        for (key, default) in [("status", "open"), ("priority", "normal")] {
-            if !frontmatter.iter().any(|(existing, _)| existing == key) {
-                frontmatter.push((key.into(), default.into()));
-            }
-        }
-    }
     // A trace is an artifact *about* a revision, so it is the only markdown
     // type carrying revision correlation. Both fields are stamped from the
     // current repository, but an explicit value wins: a coordination context
@@ -152,16 +139,8 @@ fn add_central_markdown(
                 .context("Could not determine HEAD hash. Have you made your first commit yet?")?;
             frontmatter.push(("commit_hash".into(), hash));
         }
-        // Hashes made only of decimal digits must remain strings rather than
-        // being coerced into YAML numbers by the field-agnostic encoder.
-        if let Some((_, hash)) = frontmatter.iter_mut().find(|(key, _)| key == "commit_hash") {
-            *hash = format!("'{}'", hash.replace('\'', "''"));
-        }
     }
-    if !frontmatter.iter().any(|(key, _)| key == "created_at") {
-        let created_at = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
-        frontmatter.push(("created_at".into(), created_at.to_string()));
-    }
+    let created_at = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
 
     let filename = if Path::new(filename).extension().is_none() {
         format!("{filename}.md")
@@ -169,11 +148,9 @@ fn add_central_markdown(
         filename.to_string()
     };
     let file_path = context_dir.join(cue_type).join(filename);
-    let replaced = write_new_file(&file_path, force, || {
-        let mut final_content = build_frontmatter_bytes(&frontmatter)?;
-        final_content.extend_from_slice(content);
-        Ok(final_content)
-    })?;
+    let mut final_content = build_frontmatter_bytes(&frontmatter, created_at)?;
+    final_content.extend_from_slice(content);
+    let replaced = write_new_file(&file_path, force, || Ok(final_content))?;
 
     Ok((file_path, replaced))
 }
@@ -459,31 +436,23 @@ fn coerce_scalar(v: &str) -> serde_yaml::Value {
     }
 }
 
-/// Structural fields whose value is a list by definition, regardless of how
-/// many values a caller supplied. `refs` is the only one: it names zero or
-/// more canonical addresses, so a single entry is a one-element list rather
-/// than a scalar, and a reader never has to handle two shapes.
-const LIST_VALUED_FIELDS: [&str; 1] = ["refs"];
-
-/// Structural fields that name at most one canonical address, so supplying
-/// them more than once is a caller error rather than a promotion to a list.
-const SINGLE_VALUED_REFERENCE_FIELDS: [&str; 1] = ["parent"];
+/// Keys cue stamps itself, which a caller cannot supply.
+const GENERATED_FIELDS: [&str; 3] = ["created_at", "updated_at", "archived_at"];
 
 /// Validate the structural reference fields carried by an artifact.
 ///
 /// `parent` and `refs` are structural: cue understands them, so it checks
-/// their shape and arity. This is not an exception to field-agnostic
-/// conventional-metadata encoding; it is what "structural" means.
+/// their shape and arity, and keeps them at the top level. `parent` names
+/// at most one address; `refs` names zero or more.
 fn validate_reference_fields(fields: &[(String, String)], store_root: &Path) -> Result<()> {
-    for field in SINGLE_VALUED_REFERENCE_FIELDS {
-        if fields.iter().filter(|(key, _)| key == field).count() > 1 {
-            bail!("Invalid {field}: {field} must be supplied at most once");
-        }
+    if fields.iter().filter(|(key, _)| key == "parent").count() > 1 {
+        bail!("Invalid parent: parent must be supplied at most once");
     }
     for (key, value) in fields {
-        if SINGLE_VALUED_REFERENCE_FIELDS.contains(&key.as_str())
-            || LIST_VALUED_FIELDS.contains(&key.as_str())
-        {
+        if GENERATED_FIELDS.contains(&key.as_str()) {
+            bail!("{key} is stamped by cue and cannot be supplied");
+        }
+        if key == "parent" || key == "refs" {
             address::validate_reference(key, value, store_root)?;
         }
     }
@@ -492,47 +461,33 @@ fn validate_reference_fields(fields: &[(String, String)], store_root: &Path) -> 
 
 /// Serialize frontmatter fields into a `---\n...\n---\n` byte block.
 ///
-/// A key supplied once becomes a scalar; a key repeated two or more times
-/// becomes a YAML Sequence of coerced scalars (in encounter order). Keys are
-/// emitted in first-seen order (`serde_yaml::Mapping` preserves insertion
-/// order). This is field-agnostic for conventional metadata: the same rule
-/// applies to any key cue does not understand. The structural fields in
-/// `LIST_VALUED_FIELDS` are the exception, and always serialize as a
-/// Sequence.
-pub fn build_frontmatter_bytes(fields: &[(String, String)]) -> Result<Vec<u8>> {
+/// `created_at`, `parent` and `refs` are written at the top level, `refs`
+/// always as a list. Every other field goes into the `metadata` map as a
+/// string, in first-seen order.
+pub fn build_frontmatter_bytes(fields: &[(String, String)], created_at: u64) -> Result<Vec<u8>> {
+    let (top, rest): (Vec<_>, Vec<_>) = fields
+        .iter()
+        .cloned()
+        .partition(|(key, _)| key == "parent" || key == "refs");
+    let metadata = cuelib::update::metadata_map(&rest, "--frontmatter")?;
     let mut map = serde_yaml::Mapping::new();
-    for (k, v) in fields {
-        let key = serde_yaml::Value::String(k.clone());
-        let elem = coerce_scalar(v);
-        match map.get_mut(&key) {
-            None => {
-                // First occurrence: store as a scalar, unless the field is a
-                // list by definition. Its slot is fixed here and never moves,
-                // so first-seen key order is preserved.
-                if LIST_VALUED_FIELDS.contains(&k.as_str()) {
-                    map.insert(key, serde_yaml::Value::Sequence(vec![elem]));
-                } else {
-                    map.insert(key, elem);
-                }
-            }
-            Some(existing) => {
-                // Second+ occurrence: promote the scalar to a Sequence and
-                // append, preserving encounter order within the key. We mutate
-                // in place through the existing reference so the key's slot
-                // (and thus first-seen order) never moves. The match is total:
-                // each arm fully handles its case, so there is no fallible or
-                // data-losing branch.
-                match existing {
-                    serde_yaml::Value::Sequence(seq) => seq.push(elem),
-                    other => {
-                        // Move the scalar out (leaving the default Null) and
-                        // rebuild the slot as a fresh two-element Sequence.
-                        let first = std::mem::take(other);
-                        *other = serde_yaml::Value::Sequence(vec![first, elem]);
-                    }
-                }
-            }
-        }
+    map.insert("created_at".into(), created_at.into());
+    let refs: Vec<serde_yaml::Value> = top
+        .iter()
+        .filter(|(key, _)| key == "refs")
+        .map(|(_, value)| value.as_str().into())
+        .collect();
+    if let Some((_, parent)) = top.iter().find(|(key, _)| key == "parent") {
+        map.insert("parent".into(), parent.as_str().into());
+    }
+    if !refs.is_empty() {
+        map.insert("refs".into(), serde_yaml::Value::Sequence(refs));
+    }
+    if !metadata.is_empty() {
+        map.insert(
+            cuelib::update::METADATA.into(),
+            serde_yaml::Value::Mapping(metadata),
+        );
     }
     let yaml_str =
         serde_yaml::to_string(&map).context("Failed to serialize frontmatter to YAML")?;

@@ -52,7 +52,8 @@ pub enum Commands {
         /// Read content from system clipboard
         #[arg(short = 'c', long = "clipboard", conflicts_with_all = &["content", "file"])]
         clipboard: bool,
-        /// Frontmatter fields to prepend to the artifact (repeatable, KEY=VALUE format)
+        /// Frontmatter fields (repeatable, KEY=VALUE): parent and refs stay
+        /// top level, every other key is written under metadata
         #[arg(short = 'f', long = "frontmatter", value_name = "KEY=VALUE", value_parser = parse_frontmatter_field)]
         frontmatter: Vec<(String, String)>,
         /// Type of artifact
@@ -106,13 +107,13 @@ pub enum Commands {
         /// Filter by frontmatter field (repeatable, ANDed)
         ///
         /// Syntax: KEY[OP]VALUE where OP is =, !=, or ~= (substring match).
-        /// Dot notation is supported for nested keys: meta.status=done
+        /// Dot notation is supported for nested keys: metadata.status=done
         ///
         /// Examples:
-        ///   --filter status=todo
-        ///   --filter "status!=done"
-        ///   --filter "title~=report"
-        ///   --filter status=active --filter priority=high
+        ///   --filter metadata.status=open
+        ///   --filter "metadata.status!=complete"
+        ///   --filter "metadata.description~=report"
+        ///   --filter metadata.status=open --filter metadata.priority=high
         #[arg(long = "filter", value_name = "EXPR", verbatim_doc_comment)]
         filters: Vec<Filter>,
     },
@@ -135,7 +136,7 @@ pub enum Commands {
         #[command(subcommand)]
         command: ContextCommands,
     },
-    /// Change frontmatter fields of a task, plan, note or context
+    /// Change parent, refs or metadata of a task, plan, note or context
     #[command(arg_required_else_help = true)]
     Update(UpdateArgs),
     /// Delete an artifact nothing links to
@@ -171,18 +172,6 @@ pub struct UpdateArgs {
     /// Canonical address: <org>/<repo>/<context> or
     /// <org>/<repo>/<context>/<type>/<name>
     pub address: String,
-    /// Set the title
-    #[arg(long)]
-    pub title: Option<String>,
-    /// Set the status (task, plan, note): open, in-progress, complete, closed
-    #[arg(long, value_parser = cuelib::update::STATUSES.to_vec())]
-    pub status: Option<String>,
-    /// Set the priority (task): critical, high, normal, low
-    #[arg(long, value_parser = cuelib::update::PRIORITIES.to_vec())]
-    pub priority: Option<String>,
-    /// Set the description (context)
-    #[arg(long)]
-    pub description: Option<String>,
     /// Set the parent: a canonical address
     #[arg(long)]
     pub parent: Option<String>,
@@ -201,12 +190,12 @@ pub struct UpdateArgs {
     /// Remove all refs
     #[arg(long)]
     pub clear_refs: bool,
-    /// Set the kind (context, task)
-    #[arg(long)]
-    pub kind: Option<String>,
-    /// Remove the kind
-    #[arg(long, conflicts_with = "kind")]
-    pub clear_kind: bool,
+    /// Set a metadata key to a string value (repeatable, KEY=VALUE)
+    #[arg(long = "set", value_name = "KEY=VALUE", value_parser = parse_frontmatter_field)]
+    pub set: Vec<(String, String)>,
+    /// Remove a metadata key (repeatable)
+    #[arg(long = "unset", value_name = "KEY")]
+    pub unset: Vec<String>,
     /// Report the changes without writing them
     #[arg(long)]
     pub dry_run: bool,
@@ -221,18 +210,12 @@ pub enum ContextCommands {
     Create {
         /// Immutable context slug
         name: String,
-        /// Presentation name
-        #[arg(long)]
-        title: Option<String>,
-        /// One-line listing description
-        #[arg(long)]
-        description: Option<String>,
         /// Canonical address of the parent context
         #[arg(long)]
         parent: Option<String>,
-        /// Kind of the context
-        #[arg(long)]
-        kind: Option<String>,
+        /// Set a metadata key to a string value (repeatable, KEY=VALUE)
+        #[arg(long = "set", value_name = "KEY=VALUE", value_parser = parse_frontmatter_field)]
+        set: Vec<(String, String)>,
         /// Ignore $CUE_ROOT: create without a parent unless --parent is given
         #[arg(long)]
         no_root: bool,
@@ -271,7 +254,7 @@ pub enum ContextCommands {
         /// nested keys. Filtering is applied before --sort and --limit.
         ///
         /// Examples:
-        ///   --filter "title~=release"
+        ///   --filter "metadata.description~=release"
         ///   --filter parent=acme/widgets/program
         #[arg(long = "filter", value_name = "EXPR", verbatim_doc_comment)]
         filters: Vec<Filter>,

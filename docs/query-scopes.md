@@ -43,7 +43,7 @@ Named pin queries omit scopes existing only in pin state, whereas built-in
 `store` continues to report all pins, including stale ones.
 
 ```sh
-cue context list --scope team --filter "title~=release"
+cue context list --scope team --filter "metadata.title~=release"
 cue context list --scope team --pinned --limit 10
 cue context pins --scope team
 ```
@@ -61,7 +61,8 @@ carries its canonical `address` and `scope`. With `--type`, only those
 type directories are read.
 
 ```sh
-cue list --scope store --type task --frontmatter --filter "status!=complete"
+cue list --scope store --type task --frontmatter \
+  --filter "metadata.status!=complete"
 ```
 
 ## Root subtrees

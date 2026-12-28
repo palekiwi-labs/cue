@@ -173,10 +173,10 @@ fn updates_emit_each_changed_field_with_a_shared_mutation_id() {
         .args([
             "update",
             "acme/widgets/work/note/idea.md",
-            "--title",
-            "New title",
-            "--status",
-            "complete",
+            "--set",
+            "title=New title",
+            "--set",
+            "status=complete",
             "--json",
         ])
         .assert()
@@ -195,12 +195,18 @@ fn updates_emit_each_changed_field_with_a_shared_mutation_id() {
         assert_eq!(payload["new"], mutation["changes"][index]["new"]);
         assert_eq!(payload["session_id"], "session-123");
     }
+    assert_eq!(calls[0].1["field"], "metadata.title");
+    assert!(calls[0].1["old"].is_null());
+    assert_eq!(calls[0].1["new"], "New title");
+    assert_eq!(calls[1].1["field"], "metadata.status");
+    assert!(calls[1].1["old"].is_null());
+    assert_eq!(calls[1].1["new"], "complete");
     fx.cue()
         .args([
             "update",
             "acme/widgets/work/note/idea.md",
-            "--title",
-            "New title",
+            "--set",
+            "title=New title",
         ])
         .assert()
         .success();
@@ -208,8 +214,8 @@ fn updates_emit_each_changed_field_with_a_shared_mutation_id() {
         .args([
             "update",
             "acme/widgets/work/note/idea.md",
-            "--title",
-            "Dry",
+            "--set",
+            "title=Dry",
             "--dry-run",
         ])
         .assert()
@@ -292,7 +298,7 @@ fn context_updates_and_archival_emit_changes_but_noops_do_not() {
     fx.hook("context_update.d", "rec", RECORDER);
     let address = "acme/widgets/work";
     fx.cue()
-        .args(["update", address, "--title", "Renamed", "--dry-run"])
+        .args(["update", address, "--set", "title=Renamed", "--dry-run"])
         .assert()
         .success();
     fx.cue()
@@ -301,11 +307,11 @@ fn context_updates_and_archival_emit_changes_but_noops_do_not() {
         .success();
     assert!(fx.calls().is_empty());
     fx.cue()
-        .args(["update", address, "--title", "Renamed"])
+        .args(["update", address, "--set", "title=Renamed"])
         .assert()
         .success();
     fx.cue()
-        .args(["update", address, "--title", "Renamed"])
+        .args(["update", address, "--set", "title=Renamed"])
         .assert()
         .success();
     fx.cue()
@@ -331,15 +337,18 @@ fn context_updates_and_archival_emit_changes_but_noops_do_not() {
             .iter()
             .all(|(_, p, _)| p["event"] == "context_update" && p["address"] == address)
     );
-    assert_eq!(calls[0].1["field"], "title");
+    assert_eq!(calls[0].1["field"], "metadata.title");
+    assert!(calls[0].1["old"].is_null());
+    assert_eq!(calls[0].1["new"], "Renamed");
     assert_eq!(calls[1].1["field"], "archived_at");
     assert!(calls[1].1["old"].is_null());
     assert!(calls[1].1["new"].is_u64());
     assert_eq!(calls[2].1["old"], calls[1].1["new"]);
     assert!(calls[2].1["new"].is_null());
     assert_ne!(calls[1].1["mutation_id"], calls[2].1["mutation_id"]);
+    let invalid_uppercase_key = "Status=complete";
     fx.cue()
-        .args(["update", address, "--status", "complete"])
+        .args(["update", address, "--set", invalid_uppercase_key])
         .assert()
         .failure();
     assert_eq!(fx.calls().len(), 3);

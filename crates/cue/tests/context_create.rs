@@ -56,29 +56,31 @@ fn context_create_honors_global_store_flag() -> anyhow::Result<()> {
 }
 
 #[test]
-fn context_create_accepts_a_kind() -> anyhow::Result<()> {
+fn context_create_sets_metadata_kind() -> anyhow::Result<()> {
     let env = helpers::TestEnv::new();
     env.setup_repo_with_origin();
 
     env.command()
-        .args(["context", "create", "launch", "--kind", "project"])
+        .args(["context", "create", "launch", "--set", "kind=project"])
         .assert()
         .success();
 
     let content = std::fs::read_to_string(env.cue_store().join("acme/widgets/launch/context.md"))?;
-    assert!(content.contains("kind: project\n"));
+    assert!(content.contains("metadata:\n  kind: project\n"));
 
     Ok(())
 }
 
 #[test]
-fn context_create_rejects_an_invalid_kind_and_mode() {
+fn context_create_rejects_malformed_metadata_and_removed_flags() {
     let env = helpers::TestEnv::new();
     env.setup_repo_with_origin();
 
     for flag in [
-        ["--kind", "Two words"],
-        ["--kind", "true"],
+        ["--set", "novalue"],
+        ["--set", "=empty"],
+        ["--kind", "project"],
+        ["--title", "Spike"],
         ["--mode", "build"],
     ] {
         env.command()
@@ -100,18 +102,19 @@ fn context_create_accepts_presentation_metadata() -> anyhow::Result<()> {
             "context",
             "create",
             "delivery",
-            "--title",
-            "Release delivery",
-            "--description",
-            "Coordinate the release",
+            "--set",
+            "title=Release delivery",
+            "--set",
+            "description=Coordinate the release",
         ])
         .assert()
         .success();
 
     let content =
         std::fs::read_to_string(env.cue_store().join("acme/widgets/delivery/context.md"))?;
-    assert!(content.contains("title: Release delivery\n"));
-    assert!(content.contains("description: Coordinate the release\n"));
+    assert!(content.contains("metadata:\n"));
+    assert!(content.contains("\n  title: Release delivery\n"));
+    assert!(content.contains("\n  description: Coordinate the release\n"));
 
     Ok(())
 }
