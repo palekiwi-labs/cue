@@ -29,7 +29,7 @@ fn fixture() -> helpers::TestEnv {
         &format!("{CHILD}/context.md"),
         &format!("---\nparent: {CTX}\n---\n"),
     );
-    write(&env, FOO, "---\nstatus: open\n---\n");
+    write(&env, FOO, "---\nmetadata:\n  status: open\n---\n");
     write(&env, IMPL, &format!("---\nparent: {FOO}\n---\n"));
     env
 }

@@ -155,8 +155,8 @@ fn archive_appends_archived_at_and_unarchive_restores_the_record() {
         &env,
         &[
             "release",
-            "--title",
-            "Release: cue",
+            "--set",
+            "description=Release: cue",
             "--ref",
             "acme/widgets/program",
         ],
@@ -176,15 +176,26 @@ fn archive_appends_archived_at_and_unarchive_restores_the_record() {
         .expect("archived_at appended");
     let (stamp, rest) = tail.split_once('\n').unwrap();
     assert!(stamp.parse::<u64>().unwrap() > 1_700_000_000);
-    assert_eq!(rest, "---\n");
-    assert_eq!(format!("{head}{rest}"), before);
+    let updated = rest
+        .strip_prefix("updated_at: ")
+        .and_then(|rest| rest.strip_suffix("\n---\n"))
+        .expect("updated_at stamped after archived_at");
+    assert!(updated.parse::<u64>().unwrap() >= stamp.parse::<u64>().unwrap());
+    assert_eq!(format!("{head}---\n"), before);
 
     env.command()
         .args(["context", "unarchive", "release"])
         .assert()
         .success()
         .stdout("unarchived acme/widgets/release\n");
-    assert_eq!(read_record(&env, "release"), before);
+    let restored = read_record(&env, "release");
+    assert!(!restored.contains("archived_at"));
+    let (kept, stamp_line) = restored
+        .trim_end_matches("---\n")
+        .rsplit_once("updated_at: ")
+        .expect("unarchive stamps updated_at");
+    assert!(stamp_line.trim_end().parse::<u64>().is_ok());
+    assert_eq!(format!("{kept}---\n"), before);
     assert_eq!(std::fs::metadata(&path).unwrap().permissions(), mode);
 }
 

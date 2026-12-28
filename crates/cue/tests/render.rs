@@ -63,6 +63,8 @@ fn multiple_entries_keep_argument_order() -> anyhow::Result<()> {
                 artifact_type,
                 "--context",
                 "release",
+                "--frontmatter",
+                "status=open",
             ])
             .assert()
             .success();
@@ -266,6 +268,8 @@ fn stdin_entries_render_at_the_marker_position() -> anyhow::Result<()> {
                 artifact_type,
                 "--context",
                 "release",
+                "--frontmatter",
+                "status=open",
             ])
             .assert()
             .success();
@@ -354,6 +358,8 @@ fn filtered_list_output_pipes_into_render_after_named_anchors() -> anyhow::Resul
                 artifact_type,
                 "--context",
                 "release",
+                "--frontmatter",
+                "status=open",
             ])
             .assert()
             .success();
@@ -382,7 +388,7 @@ fn filtered_list_output_pipes_into_render_after_named_anchors() -> anyhow::Resul
             "--type",
             "task",
             "--filter",
-            "status!=complete",
+            "metadata.status!=complete",
         ])
         .assert()
         .success()
