@@ -55,10 +55,9 @@ fn add_creates_a_task_inside_an_explicit_context() -> anyhow::Result<()> {
         .expect("task should contain YAML frontmatter");
     let metadata: Value = serde_yaml::from_str(frontmatter)?;
 
-    assert_eq!(metadata["status"], "open");
-    assert_eq!(metadata["priority"], "normal");
     assert!(metadata["created_at"].as_u64().is_some());
-    assert!(metadata.get("kind").is_none());
+    assert!(metadata.get("metadata").is_none());
+    assert!(metadata.get("status").is_none());
     assert_eq!(body, "Publish the release");
     assert!(!env.root().join(".cue").exists());
 
@@ -94,8 +93,9 @@ fn add_honors_explicit_task_status_and_priority() -> anyhow::Result<()> {
     let path = env.cue_store().join("acme/widgets/release/task/publish.md");
     let metadata = read_frontmatter(&path)?;
 
-    assert_eq!(metadata["status"], "in-progress");
-    assert_eq!(metadata["priority"], "high");
+    assert_eq!(metadata["metadata"]["status"], "in-progress");
+    assert_eq!(metadata["metadata"]["priority"], "high");
+    assert!(metadata.get("status").is_none());
 
     Ok(())
 }
@@ -135,8 +135,8 @@ fn add_preserves_conventional_task_metadata() -> anyhow::Result<()> {
         .expect("task should contain YAML frontmatter");
     let metadata: Value = serde_yaml::from_str(frontmatter)?;
 
-    assert_eq!(metadata["kind"], "deploy");
-    assert_eq!(metadata["owner"], "release-team");
+    assert_eq!(metadata["metadata"]["kind"], "deploy");
+    assert_eq!(metadata["metadata"]["owner"], "release-team");
 
     Ok(())
 }
@@ -324,7 +324,7 @@ fn add_creates_named_spec_with_structured_metadata() -> anyhow::Result<()> {
         .expect("spec should contain YAML frontmatter");
     let metadata: Value = serde_yaml::from_str(frontmatter)?;
 
-    assert_eq!(metadata["audience"], "operators");
+    assert_eq!(metadata["metadata"]["audience"], "operators");
     assert!(metadata["created_at"].as_u64().is_some());
     assert_eq!(body, "Release requirements");
 
@@ -430,8 +430,8 @@ fn add_stamps_trace_revision_metadata() -> anyhow::Result<()> {
         .join("acme/widgets/release/trace/smoke-run.md");
     let metadata = read_frontmatter(&path)?;
 
-    assert_eq!(metadata["repo_id"], "acme/widgets");
-    assert_eq!(metadata["commit_hash"], head_hash(env.root())?);
+    assert_eq!(metadata["metadata"]["repo_id"], "acme/widgets");
+    assert_eq!(metadata["metadata"]["commit_hash"], head_hash(env.root())?);
 
     Ok(())
 }
@@ -466,9 +466,9 @@ fn add_keeps_revision_metadata_off_other_markdown_types() -> anyhow::Result<()> 
             .join(format!("{cue_type}.md"));
         let metadata = read_frontmatter(&path)?;
 
-        assert!(metadata.get("repo_id").is_none(), "{cue_type} got repo_id");
+        assert!(metadata.get("metadata").is_none(), "{cue_type} got repo_id");
         assert!(
-            metadata.get("commit_hash").is_none(),
+            metadata.get("metadata").is_none(),
             "{cue_type} got commit_hash"
         );
     }
@@ -507,8 +507,8 @@ fn add_honors_explicit_trace_revision_metadata() -> anyhow::Result<()> {
         .join("acme/widgets/release/trace/upstream-run.md");
     let metadata = read_frontmatter(&path)?;
 
-    assert_eq!(metadata["repo_id"], "upstream/library");
-    assert_eq!(metadata["commit_hash"], "0badcafe");
+    assert_eq!(metadata["metadata"]["repo_id"], "upstream/library");
+    assert_eq!(metadata["metadata"]["commit_hash"], "0badcafe");
 
     Ok(())
 }
@@ -518,10 +518,7 @@ fn add_honors_explicit_trace_revision_metadata() -> anyhow::Result<()> {
 fn plant_guest_context(env: &helpers::TestEnv) -> anyhow::Result<()> {
     let guest = env.cue_store().join("other/repo/guest");
     std::fs::create_dir_all(&guest)?;
-    std::fs::write(
-        guest.join("context.md"),
-        "---\ntitle: Foreign\ncreated_at: 1\n---\n",
-    )?;
+    std::fs::write(guest.join("context.md"), "---\ncreated_at: 1\n---\n")?;
     Ok(())
 }
 
@@ -567,8 +564,8 @@ fn a_cross_scope_trace_requires_explicit_revision_metadata() -> anyhow::Result<(
         .success();
 
     let metadata = read_frontmatter(&env.cue_store().join("other/repo/guest/trace/handoff.md"))?;
-    assert_eq!(metadata["repo_id"], "other/repo");
-    assert_eq!(metadata["commit_hash"], "0badcafe");
+    assert_eq!(metadata["metadata"]["repo_id"], "other/repo");
+    assert_eq!(metadata["metadata"]["commit_hash"], "0badcafe");
 
     Ok(())
 }
@@ -616,8 +613,8 @@ fn a_cross_scope_trace_needs_no_cwd_origin() -> anyhow::Result<()> {
         .success();
 
     let metadata = read_frontmatter(&env.cue_store().join("other/repo/guest/trace/handoff.md"))?;
-    assert_eq!(metadata["repo_id"], "other/repo");
-    assert_eq!(metadata["commit_hash"], "0badcafe");
+    assert_eq!(metadata["metadata"]["repo_id"], "other/repo");
+    assert_eq!(metadata["metadata"]["commit_hash"], "0badcafe");
 
     Ok(())
 }
@@ -680,8 +677,8 @@ fn a_same_scope_address_still_stamps_trace_revisions() -> anyhow::Result<()> {
         .cue_store()
         .join("acme/widgets/release/trace/smoke-run.md");
     let metadata = read_frontmatter(&path)?;
-    assert_eq!(metadata["repo_id"], "acme/widgets");
-    assert_eq!(metadata["commit_hash"], head_hash(env.root())?);
+    assert_eq!(metadata["metadata"]["repo_id"], "acme/widgets");
+    assert_eq!(metadata["metadata"]["commit_hash"], head_hash(env.root())?);
 
     Ok(())
 }
@@ -1913,5 +1910,120 @@ fn add_accepts_nested_canonical_references() -> anyhow::Result<()> {
         )
     );
 
+    Ok(())
+}
+
+#[test]
+fn add_keeps_parent_and_refs_top_level_and_the_rest_under_metadata() -> anyhow::Result<()> {
+    let env = helpers::TestEnv::new();
+    env.setup_repo_with_origin();
+    env.command()
+        .args(["context", "create", "release"])
+        .assert()
+        .success();
+
+    env.command()
+        .args([
+            "add",
+            "publish",
+            "body",
+            "--type",
+            "task",
+            "--context",
+            "release",
+            "-f",
+            "parent=acme/widgets/release",
+            "-f",
+            "refs=acme/widgets/release",
+            "-f",
+            "status=open",
+            "-f",
+            "count=3",
+        ])
+        .assert()
+        .success();
+
+    let path = env.cue_store().join("acme/widgets/release/task/publish.md");
+    let metadata = read_frontmatter(&path)?;
+    assert_eq!(metadata["parent"], "acme/widgets/release");
+    assert_eq!(metadata["refs"][0], "acme/widgets/release");
+    assert_eq!(metadata["metadata"]["status"], "open");
+    assert_eq!(metadata["metadata"]["count"], "3");
+    let keys: Vec<&str> = metadata
+        .as_mapping()
+        .unwrap()
+        .keys()
+        .filter_map(|key| key.as_str())
+        .collect();
+    assert_eq!(keys, ["created_at", "parent", "refs", "metadata"]);
+
+    Ok(())
+}
+
+#[test]
+fn add_refuses_stamped_keys_repeated_metadata_keys_and_bad_keys() {
+    let env = helpers::TestEnv::new();
+    env.setup_repo_with_origin();
+    env.command()
+        .args(["context", "create", "release"])
+        .assert()
+        .success();
+    let add = |fields: &[&str], message: &str| {
+        let mut args = vec!["add", "x", "body", "--type", "note", "--context", "release"];
+        for field in fields {
+            args.extend(["-f", field]);
+        }
+        env.command()
+            .args(&args)
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains(message.to_string()));
+        assert!(
+            !env.cue_store()
+                .join("acme/widgets/release/note/x.md")
+                .exists()
+        );
+    };
+    for key in ["created_at", "updated_at", "archived_at"] {
+        add(
+            &[&format!("{key}=1")],
+            &format!("{key} is stamped by cue and cannot be supplied"),
+        );
+    }
+    add(
+        &["tag=a", "tag=b"],
+        "--frontmatter names tag more than once",
+    );
+    add(&["Owner=x"], "invalid metadata key 'Owner'");
+    add(&["metadata=x"], "'metadata' is a top-level key");
+}
+
+#[test]
+fn add_keeps_a_numeric_commit_hash_a_string() -> anyhow::Result<()> {
+    let env = helpers::TestEnv::new();
+    env.setup_repo_with_origin();
+    env.command()
+        .args(["context", "create", "release"])
+        .assert()
+        .success();
+    env.command()
+        .args([
+            "add",
+            "run",
+            "body",
+            "--type",
+            "trace",
+            "--context",
+            "release",
+            "-f",
+            "commit_hash=1234567",
+        ])
+        .assert()
+        .success();
+    let path = env.cue_store().join("acme/widgets/release/trace/run.md");
+    assert_eq!(
+        read_frontmatter(&path)?["metadata"]["commit_hash"],
+        "1234567"
+    );
     Ok(())
 }

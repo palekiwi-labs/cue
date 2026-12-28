@@ -12,9 +12,9 @@ const CHILD: &str = "palekiwi-labs/cue/design-frontmatter-edit-api";
 const HOOKS: &str = "palekiwi/palekiwi/cue-hooks";
 const INBOX: &str = "palekiwi/palekiwi/inbox-coordinator";
 
-const FOO_TEXT: &str = "---\ntitle: Foo\nstatus: open\npriority: normal\nrefs:\n\
+const FOO_TEXT: &str = "---\nrefs:\n\
 - palekiwi/palekiwi/inbox-coordinator\n- palekiwi/palekiwi/cue-hooks\n\
-created_at: 1\n---\n# Foo\n\n---\nbody: kept\n";
+metadata:\n  status: open\n  priority: normal\ncreated_at: 1\n---\n# Foo\n\n---\nbody: kept\n";
 
 fn write(env: &helpers::TestEnv, address: &str, text: &str) {
     let path = env.cue_store().join(address);
@@ -22,8 +22,15 @@ fn write(env: &helpers::TestEnv, address: &str, text: &str) {
     std::fs::write(path, text).unwrap();
 }
 
-fn read(env: &helpers::TestEnv, address: &str) -> String {
+fn read_raw(env: &helpers::TestEnv, address: &str) -> String {
     std::fs::read_to_string(env.cue_store().join(address)).unwrap()
+}
+
+fn read(env: &helpers::TestEnv, address: &str) -> String {
+    read_raw(env, address)
+        .split_inclusive('\n')
+        .filter(|line| !line.starts_with("updated_at: "))
+        .collect()
 }
 
 fn fixture() -> helpers::TestEnv {
@@ -31,7 +38,7 @@ fn fixture() -> helpers::TestEnv {
     write(
         &env,
         &format!("{CTX}/context.md"),
-        "---\ntitle: Mutation API work\ndescription: Old\n\
+        "---\nmetadata:\n  description: Old\n\
 parent: palekiwi/palekiwi/session-events\ncreated_at: 1\n---\nbriefing\n",
     );
     write(
@@ -47,20 +54,16 @@ parent: palekiwi/palekiwi/session-events\ncreated_at: 1\n---\nbriefing\n",
         );
     }
     write(&env, FOO, FOO_TEXT);
-    write(
-        &env,
-        IMPL,
-        "---\nstatus: open\ncreated_at: 1\n---\n# Impl\n",
-    );
+    write(&env, IMPL, "---\ncreated_at: 1\n---\n# Impl\n");
     write(
         &env,
         IDEA,
-        "---\nstatus: open\nrefs:\n- palekiwi/palekiwi/cue-hooks\n---\n# Idea\n",
+        "---\nmetadata:\n  status: open\nrefs:\n- palekiwi/palekiwi/cue-hooks\n---\n# Idea\n",
     );
     write(
         &env,
         "palekiwi-labs/cue/mutation-api/trace/handoff.md",
-        "---\nrepo_id: x\n---\n",
+        "---\nmetadata:\n  repo_id: x\n---\n",
     );
     env
 }
@@ -103,10 +106,10 @@ fn fails(env: &helpers::TestEnv, args: &[&str], message: &str) {
 }
 
 #[test]
-fn completing_a_task_edits_only_its_status() {
+fn set_replaces_a_metadata_value_in_place() {
     let env = fixture();
-    let out = stdout(&env, &[FOO, "--status", "complete"]);
-    assert_eq!(out, format!("{FOO} status: open -> complete\n"));
+    let out = stdout(&env, &[FOO, "--set", "status=complete"]);
+    assert_eq!(out, format!("{FOO} metadata.status: open -> complete\n"));
     assert_eq!(
         read(&env, FOO),
         FOO_TEXT.replace("status: open", "status: complete")
@@ -114,27 +117,105 @@ fn completing_a_task_edits_only_its_status() {
 }
 
 #[test]
-fn priority_and_title_change_in_one_write() {
+fn every_update_stamps_updated_at() {
+    let env = fixture();
+    stdout(&env, &[FOO, "--set", "status=complete"]);
+    let text = read_raw(&env, FOO);
+    let stamp = text
+        .lines()
+        .find_map(|line| line.strip_prefix("updated_at: "))
+        .expect("updated_at stamped");
+    assert!(stamp.parse::<u64>().unwrap() > 1);
+}
+
+#[test]
+fn set_adds_keys_and_unset_removes_them_in_one_write() {
     let env = fixture();
     let out = stdout(
         &env,
         &[
             FOO,
-            "--priority",
-            "high",
-            "--title",
-            "Ship the update command",
+            "--set",
+            "icon=1",
+            "--set",
+            "merge=squash",
+            "--unset",
+            "priority",
         ],
     );
     assert_eq!(
         out,
-        format!("{FOO} title: Foo -> Ship the update command\n{FOO} priority: normal -> high\n")
+        format!(
+            "{FOO} metadata.icon: (none) -> 1\n{FOO} metadata.merge: (none) -> squash\n\
+             {FOO} metadata.priority: normal -> (none)\n"
+        )
     );
     let text = read(&env, FOO);
     assert!(
-        text.starts_with("---\ntitle: Ship the update command\nstatus: open\npriority: high\n")
+        text.contains("metadata:\n  status: open\n  icon: '1'\n  merge: squash\ncreated_at: 1\n"),
+        "{text}"
     );
     assert!(text.ends_with("---\n# Foo\n\n---\nbody: kept\n"));
+}
+
+#[test]
+fn set_and_unset_of_one_key_is_refused() {
+    fails(
+        &fixture(),
+        &[FOO, "--set", "status=x", "--unset", "status"],
+        "--set and --unset both name status",
+    );
+}
+
+#[test]
+fn metadata_keys_must_be_plain_words() {
+    let env = fixture();
+    for bad in [
+        "Status",
+        "two words",
+        "a#b",
+        "-x",
+        "true",
+        "null",
+        "1",
+        "_a",
+        "a.b",
+    ] {
+        fails(
+            &env,
+            &[CTX, &format!("--set={bad}=x")],
+            "invalid metadata key",
+        );
+        fails(
+            &env,
+            &[CTX, &format!("--unset={bad}")],
+            "invalid metadata key",
+        );
+    }
+}
+
+#[test]
+fn top_level_keys_cannot_be_set_as_metadata() {
+    let env = fixture();
+    for key in ["parent", "refs", "metadata", "created_at", "updated_at"] {
+        fails(
+            &env,
+            &[FOO, "--set", &format!("{key}=x")],
+            &format!("'{key}' is a top-level key, not a metadata key"),
+        );
+    }
+}
+
+#[test]
+fn files_with_unknown_top_level_keys_are_refused() {
+    let env = fixture();
+    let old = "palekiwi-labs/cue/mutation-api/task/old.md";
+    write(&env, old, "---\nstatus: open\n---\n");
+    fails(
+        &env,
+        &[old, "--set", "status=closed"],
+        "top-level key 'status' is not allowed; move it under metadata",
+    );
 }
 
 #[test]
@@ -144,7 +225,7 @@ fn a_plan_is_attached_to_a_task() {
     assert_eq!(out, format!("{IMPL} parent: (none) -> {FOO}\n"));
     assert_eq!(
         read(&env, IMPL),
-        format!("---\nstatus: open\ncreated_at: 1\nparent: {FOO}\n---\n# Impl\n")
+        format!("---\ncreated_at: 1\nparent: {FOO}\n---\n# Impl\n")
     );
 }
 
@@ -152,33 +233,36 @@ fn a_plan_is_attached_to_a_task() {
 fn refs_are_added_and_removed_keeping_the_rest() {
     let env = fixture();
     stdout(&env, &[FOO, "--add-ref", IDEA, "--remove-ref", INBOX]);
-    assert!(read(&env, FOO).contains(&format!("refs:\n- {HOOKS}\n- {IDEA}\ncreated_at: 1\n")));
+    assert!(read(&env, FOO).contains(&format!("refs:\n- {HOOKS}\n- {IDEA}\nmetadata:\n")));
 }
 
 #[test]
 fn refs_are_replaced_with_exactly_the_given_entries() {
     let env = fixture();
     stdout(&env, &[FOO, "--set-refs", IDEA, "--set-refs", HOOKS]);
-    assert!(read(&env, FOO).contains(&format!("refs:\n- {IDEA}\n- {HOOKS}\ncreated_at: 1\n")));
+    assert!(read(&env, FOO).contains(&format!("refs:\n- {IDEA}\n- {HOOKS}\nmetadata:\n")));
 }
 
 #[test]
 fn a_note_is_closed_and_its_refs_dropped() {
     let env = fixture();
-    let out = stdout(&env, &[IDEA, "--status", "closed", "--clear-refs"]);
+    let out = stdout(&env, &[IDEA, "--set", "status=closed", "--clear-refs"]);
     assert_eq!(
         out,
-        format!("{IDEA} status: open -> closed\n{IDEA} refs: [{HOOKS}] -> (none)\n")
+        format!("{IDEA} refs: [{HOOKS}] -> (none)\n{IDEA} metadata.status: open -> closed\n")
     );
-    assert_eq!(read(&env, IDEA), "---\nstatus: closed\n---\n# Idea\n");
+    assert_eq!(
+        read(&env, IDEA),
+        "---\nmetadata:\n  status: closed\n---\n# Idea\n"
+    );
 }
 
 #[test]
 fn dry_run_reports_without_writing() {
     let env = fixture();
-    let out = stdout(&env, &[FOO, "--status", "closed", "--dry-run"]);
-    assert_eq!(out, format!("{FOO} status: open -> closed\n"));
-    assert_eq!(read(&env, FOO), FOO_TEXT);
+    let out = stdout(&env, &[FOO, "--set", "status=closed", "--dry-run"]);
+    assert_eq!(out, format!("{FOO} metadata.status: open -> closed\n"));
+    assert_eq!(read_raw(&env, FOO), FOO_TEXT);
 }
 
 #[test]
@@ -188,18 +272,6 @@ fn a_context_is_reparented() {
     let out = stdout(&env, &[CHILD, "--parent", CTX]);
     assert_eq!(out, format!("{CHILD} parent: (none) -> {CTX}\n"));
     assert!(read(&env, &format!("{CHILD}/context.md")).contains(&format!("parent: {CTX}\n")));
-}
-
-#[test]
-fn context_description_and_title_change() {
-    let env = fixture();
-    stdout(
-        &env,
-        &[CTX, "--description", "New", "--title", "Mutation API"],
-    );
-    let text = read(&env, &format!("{CTX}/context.md"));
-    assert!(text.starts_with("---\ntitle: Mutation API\ndescription: New\n"));
-    assert!(text.ends_with("---\nbriefing\n"));
 }
 
 #[test]
@@ -216,7 +288,7 @@ fn a_context_is_made_a_root() {
 #[test]
 fn json_output_carries_the_mutation() {
     let env = fixture();
-    let out = stdout(&env, &[FOO, "--status", "complete", "--json"]);
+    let out = stdout(&env, &[FOO, "--set", "status=complete", "--json"]);
     let json: Value = serde_json::from_str(&out).unwrap();
     assert!(
         json["mutation_id"]
@@ -226,56 +298,52 @@ fn json_output_carries_the_mutation() {
     assert_eq!(json["address"], FOO);
     assert_eq!(
         json["changes"],
-        serde_json::json!([{ "field": "status", "old": "open", "new": "complete" }])
+        serde_json::json!([{ "field": "metadata.status", "old": "open", "new": "complete" }])
     );
 }
 
 #[test]
 fn an_update_that_changes_nothing_writes_nothing() {
     let env = fixture();
-    let path = env.cue_store().join(FOO);
-    let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
-    let out = stdout(&env, &[FOO, "--status", "open", "--add-ref", HOOKS]);
-    assert_eq!(out, "");
-    assert_eq!(
-        std::fs::metadata(&path).unwrap().modified().unwrap(),
-        modified
+    let out = stdout(
+        &env,
+        &[
+            FOO,
+            "--set",
+            "status=open",
+            "--unset",
+            "gone",
+            "--add-ref",
+            HOOKS,
+        ],
     );
+    assert_eq!(out, "");
+    assert_eq!(read_raw(&env, FOO), FOO_TEXT);
     let json: Value =
-        serde_json::from_str(&stdout(&env, &[FOO, "--status", "open", "--json"])).unwrap();
+        serde_json::from_str(&stdout(&env, &[FOO, "--set", "status=open", "--json"])).unwrap();
     assert_eq!(json["changes"], serde_json::json!([]));
 }
 
 #[test]
-fn priority_is_not_a_field_of_plan() {
-    fails(
-        &fixture(),
-        &[IMPL, "--priority", "high"],
-        "--priority is not a field of plan",
-    );
-}
-
-#[test]
-fn status_is_not_a_field_of_context() {
-    fails(
-        &fixture(),
-        &[CTX, "--status", "complete"],
-        "--status is not a field of context",
-    );
-}
-
-#[test]
-fn unknown_status_values_are_rejected() {
+fn removed_field_flags_are_gone() {
     let env = fixture();
+    for flag in [
+        "--title",
+        "--status",
+        "--priority",
+        "--description",
+        "--kind",
+    ] {
+        fails(
+            &env,
+            &[FOO, flag, "x"],
+            &format!("unexpected argument '{flag}'"),
+        );
+    }
     fails(
         &env,
-        &[FOO, "--status", "done"],
-        "invalid value 'done' for '--status",
-    );
-    fails(
-        &env,
-        &[FOO, "--status", "done"],
-        "[possible values: open, in-progress, complete, closed]",
+        &[FOO, "--clear-kind"],
+        "unexpected argument '--clear-kind'",
     );
 }
 
@@ -320,7 +388,7 @@ fn a_context_cannot_be_parented_to_an_artifact() {
 fn partial_addresses_are_rejected() {
     fails(
         &fixture(),
-        &["task/foo.md", "--status", "complete"],
+        &["task/foo.md", "--set", "status=complete"],
         "expected a canonical address\n  (<org>/<repo>/<context> or <org>/<repo>/<context>/<type>/<name>)",
     );
 }
@@ -350,17 +418,17 @@ fn added_refs_must_exist() {
 }
 
 #[test]
-fn required_and_stamped_fields_have_no_flags() {
+fn stamped_fields_have_no_flags() {
     let env = fixture();
-    fails(
-        &env,
-        &[FOO, "--no-status"],
-        "unexpected argument '--no-status'",
-    );
     fails(
         &env,
         &[FOO, "--created-at", "0"],
         "unexpected argument '--created-at'",
+    );
+    fails(
+        &env,
+        &[FOO, "--updated-at", "0"],
+        "unexpected argument '--updated-at'",
     );
 }
 
@@ -379,8 +447,8 @@ fn trace_artifacts_cannot_be_updated() {
         &fixture(),
         &[
             "palekiwi-labs/cue/mutation-api/trace/handoff.md",
-            "--status",
-            "complete",
+            "--set",
+            "status=complete",
         ],
         "trace artifacts cannot be updated",
     );
@@ -390,7 +458,7 @@ fn trace_artifacts_cannot_be_updated() {
 fn refs_that_push_frontmatter_past_the_read_cap_are_refused() {
     let env = fixture();
     let long = "palekiwi-labs/cue/mutation-api/note/long.md";
-    let refs: String = (0..62)
+    let refs: String = (0..61)
         .map(|i| format!("- palekiwi/palekiwi/gone-{i}\n"))
         .collect();
     write(&env, long, &format!("---\nrefs:\n{refs}---\n# Long\n"));
@@ -402,16 +470,30 @@ fn refs_that_push_frontmatter_past_the_read_cap_are_refused() {
 }
 
 #[test]
+fn metadata_that_pushes_frontmatter_past_the_read_cap_is_refused() {
+    let env = fixture();
+    let long = "palekiwi-labs/cue/mutation-api/note/long.md";
+    let keys: String = (0..61).map(|i| format!("  key{i}: x\n")).collect();
+    write(&env, long, &format!("---\nmetadata:\n{keys}---\n# Long\n"));
+    fails(
+        &env,
+        &[long, "--set", "extra=x", "--dry-run"],
+        "frontmatter would exceed 63 lines; artifact would be hidden from listings",
+    );
+    fails(
+        &env,
+        &[long, "--set", "extra=x"],
+        "frontmatter would exceed 63 lines; artifact would be hidden from listings",
+    );
+}
+
+#[test]
 fn a_context_is_given_a_kind_that_context_list_then_finds() {
     let env = fixture();
     let path = format!("{CTX}/context.md");
-    let before = read(&env, &path);
-    let out = stdout(&env, &[CTX, "--kind", "project"]);
-    assert_eq!(out, format!("{CTX} kind: (none) -> project\n"));
-    assert_eq!(
-        read(&env, &path),
-        before.replace("created_at: 1\n", "created_at: 1\nkind: project\n")
-    );
+    let out = stdout(&env, &[CTX, "--set", "kind=project"]);
+    assert_eq!(out, format!("{CTX} metadata.kind: (none) -> project\n"));
+    assert!(read(&env, &path).starts_with("---\nmetadata:\n  description: Old\n  kind: project\n"));
 
     let output = env
         .command()
@@ -421,7 +503,7 @@ fn a_context_is_given_a_kind_that_context_list_then_finds() {
             "--scope",
             "store",
             "--filter",
-            "kind=project",
+            "metadata.kind=project",
         ])
         .assert()
         .success();
@@ -429,53 +511,7 @@ fn a_context_is_given_a_kind_that_context_list_then_finds() {
     assert!(listed.contains(CTX), "{listed}");
     assert!(!listed.contains(HOOKS), "{listed}");
 
-    let out = stdout(&env, &[CTX, "--clear-kind"]);
-    assert_eq!(out, format!("{CTX} kind: project -> (none)\n"));
-    assert_eq!(read(&env, &path), before);
-}
-
-#[test]
-fn a_task_kind_is_changed() {
-    let env = fixture();
-    stdout(&env, &[FOO, "--kind", "build"]);
-    let out = stdout(&env, &[FOO, "--kind", "design", "--json"]);
-    let json: Value = serde_json::from_str(&out).unwrap();
-    assert_eq!(
-        json["changes"],
-        serde_json::json!([{ "field": "kind", "old": "build", "new": "design" }])
-    );
-    assert!(read(&env, FOO).contains("created_at: 1\nkind: design\n---\n"));
-}
-
-#[test]
-fn kind_is_not_a_field_of_plan_or_note() {
-    let env = fixture();
-    fails(
-        &env,
-        &[IMPL, "--kind", "x"],
-        "--kind is not a field of plan",
-    );
-    fails(
-        &env,
-        &[IDEA, "--clear-kind"],
-        "--kind is not a field of note",
-    );
-}
-
-#[test]
-fn kind_must_be_a_plain_word() {
-    let env = fixture();
-    for bad in ["Project", "two words", "a#b", "-x", "true", "null", "1", ""] {
-        fails(&env, &[CTX, &format!("--kind={bad}")], "invalid kind");
-    }
-}
-
-#[test]
-fn kind_cannot_be_set_and_cleared_together() {
-    let env = fixture();
-    fails(
-        &env,
-        &[CTX, "--kind", "review", "--clear-kind"],
-        "cannot be used with",
-    );
+    let out = stdout(&env, &[CTX, "--unset", "kind"]);
+    assert_eq!(out, format!("{CTX} metadata.kind: project -> (none)\n"));
+    assert!(!read(&env, &path).contains("kind"));
 }

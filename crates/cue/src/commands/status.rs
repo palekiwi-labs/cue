@@ -7,9 +7,9 @@ use std::path::Path;
 
 #[derive(Deserialize)]
 struct ContextMetadata {
-    title: Option<String>,
-    kind: Option<String>,
     parent: Option<String>,
+    #[serde(default)]
+    metadata: serde_yaml::Mapping,
 }
 
 pub fn handle(
@@ -68,9 +68,8 @@ pub fn handle(
             json!({
                 "context": context,
                 "address": address,
-                "title": metadata.title,
-                "kind": metadata.kind,
                 "parent": metadata.parent,
+                "metadata": metadata.metadata,
                 "store": store_root.display().to_string(),
                 "scope": scope,
             })
@@ -78,14 +77,13 @@ pub fn handle(
     } else {
         println!("active context: {context}");
         println!("  address: {address}");
-        if let Some(title) = metadata.title {
-            println!("  title: {title}");
-        }
-        if let Some(kind) = metadata.kind {
-            println!("  kind: {kind}");
-        }
         if let Some(parent) = metadata.parent {
             println!("  parent: {parent}");
+        }
+        for (key, value) in &metadata.metadata {
+            if let (Some(key), Some(value)) = (key.as_str(), value.as_str()) {
+                println!("  metadata.{key}: {value}");
+            }
         }
         println!("  store: {}", store_root.display());
         println!("  scope: {scope}");
