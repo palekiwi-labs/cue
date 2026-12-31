@@ -3,7 +3,9 @@
 //!
 //! Membership ignores archival and every listing filter, so an archived
 //! middle context still links its live descendants to the root; listings
-//! narrow the members afterwards. A cycle is broken as the tree breaks it:
+//! narrow the members afterwards. `--stop-at` filters, unlike archival and
+//! listing filters, do change membership: a stopped context is dropped
+//! together with its subtree. A cycle is broken as the tree breaks it:
 //! its members lose their parent edges.
 
 use super::{entry_name, is_store_internal, read_optional_dir, scope_dirs};
