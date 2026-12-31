@@ -39,6 +39,7 @@ pub enum Target {
     Task,
     Plan,
     Note,
+    Spec,
 }
 
 impl Target {
@@ -48,6 +49,7 @@ impl Target {
             Self::Task => "task",
             Self::Plan => "plan",
             Self::Note => "note",
+            Self::Spec => "spec",
         }
     }
 
@@ -55,7 +57,7 @@ impl Target {
     pub fn parents(self) -> &'static [Target] {
         match self {
             Self::Context => &[Target::Context],
-            Self::Task | Self::Plan | Self::Note => &[Target::Task, Target::Context],
+            Self::Task | Self::Plan | Self::Note | Self::Spec => &[Target::Task, Target::Context],
         }
     }
 }
@@ -131,7 +133,8 @@ impl Address {
             Some("task") => Ok(Target::Task),
             Some("plan") => Ok(Target::Plan),
             Some("note") => Ok(Target::Note),
-            Some(kind @ ("spec" | "trace" | "review" | "bin" | "tmp")) => {
+            Some("spec") => Ok(Target::Spec),
+            Some(kind @ ("trace" | "review" | "bin" | "tmp")) => {
                 bail!("{kind} artifacts cannot be updated")
             }
             Some(other) => bail!("unknown artifact type '{other}'"),
@@ -644,6 +647,7 @@ mod tests {
             );
             store.write("a/b/ctx/note/idea.md", "---\ncreated_at: 1\n---\n");
             store.write("a/b/ctx/plan/impl.md", "---\ncreated_at: 1\n---\n");
+            store.write("a/b/ctx/spec/index.md", "---\ncreated_at: 1\n---\n");
             store.write("a/b/ctx/trace/handoff.md", "---\ncreated_at: 1\n---\n");
             store
         }
@@ -998,6 +1002,7 @@ mod tests {
             FOO,
             "a/b/ctx/plan/impl.md",
             "a/b/ctx/note/idea.md",
+            "a/b/ctx/spec/index.md",
         ] {
             let mutation = store.update(address, set("priority", "high")).unwrap();
             assert_eq!(mutation.changes.len(), 1, "{address}");

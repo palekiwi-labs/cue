@@ -65,7 +65,8 @@ Set metadata when creating, with `cue add -f KEY=VALUE` (or
 `metadata` as a string, verbatim, and a repeated key is refused. A trace
 is stamped with `metadata.repo_id` and `metadata.commit_hash`.
 
-Change an existing artifact or context with `cue update <address>`:
+Change a context or a task, plan, note or spec with
+`cue update <address>`:
 `--set KEY=VALUE` and `--unset KEY` (both repeatable) edit metadata;
 `--parent`, `--no-parent`, `--add-ref`, `--remove-ref`, `--set-refs` and
 `--clear-refs` edit the relationships. Every write stamps `updated_at`.

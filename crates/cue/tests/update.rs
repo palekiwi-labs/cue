@@ -441,6 +441,41 @@ fn parent_cannot_be_set_and_cleared_together() {
     );
 }
 
+const SPEC: &str = "palekiwi-labs/cue/mutation-api/spec/index.md";
+
+#[test]
+fn spec_frontmatter_is_updated_keeping_created_at_and_body() {
+    let env = fixture();
+    write(
+        &env,
+        SPEC,
+        "---\ncreated_at: 1\nmetadata:\n  title: Old\n  scope: x\n---\n# Spec\n\nbody\n",
+    );
+    update(
+        &env,
+        &[
+            SPEC,
+            "--set",
+            "title=New",
+            "--unset",
+            "scope",
+            "--parent",
+            CTX,
+            "--add-ref",
+            HOOKS,
+        ],
+    )
+    .success();
+    let text = read(&env, SPEC);
+    assert!(text.contains("created_at: 1\n"), "{text}");
+    assert!(text.contains("title: New\n"), "{text}");
+    assert!(!text.contains("scope"), "{text}");
+    assert!(text.contains(&format!("parent: {CTX}\n")), "{text}");
+    assert!(text.contains(&format!("refs:\n- {HOOKS}\n")), "{text}");
+    assert!(text.ends_with("---\n# Spec\n\nbody\n"), "{text}");
+    assert!(read_raw(&env, SPEC).contains("updated_at: "));
+}
+
 #[test]
 fn trace_artifacts_cannot_be_updated() {
     fails(
