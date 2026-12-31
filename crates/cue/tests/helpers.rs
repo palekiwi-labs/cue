@@ -126,44 +126,30 @@ pub fn setup_origin(dir: &Path, url: &str) {
 }
 
 #[allow(dead_code)]
+pub fn git(dir: &Path, args: &[&str]) {
+    let output = Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap_or_else(|error| panic!("Failed to run git {args:?}: {error}"));
+    assert!(
+        output.status.success(),
+        "git {args:?} failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[allow(dead_code)]
 pub fn setup_git_repo(dir: &Path) {
-    Command::new("git")
-        .args(["init", "-b", "main"])
-        .current_dir(dir)
-        .output()
-        .expect("Failed to init git repo");
-
-    Command::new("git")
-        .args(["config", "user.email", "test@example.com"])
-        .current_dir(dir)
-        .output()
-        .expect("Failed to config git user email");
-
-    Command::new("git")
-        .args(["config", "user.name", "Test User"])
-        .current_dir(dir)
-        .output()
-        .expect("Failed to config git user name");
-
-    Command::new("git")
-        .args(["config", "commit.gpgsign", "false"])
-        .current_dir(dir)
-        .output()
-        .expect("Failed to config git commit.gpgsign");
+    git(dir, &["init", "-b", "main"]);
+    git(dir, &["config", "core.hooksPath", "/dev/null"]);
+    git(dir, &["config", "user.email", "test@example.com"]);
+    git(dir, &["config", "user.name", "Test User"]);
+    git(dir, &["config", "commit.gpgsign", "false"]);
 
     std::fs::write(dir.join("initial.txt"), "hello").expect("Failed to write initial.txt");
-
-    Command::new("git")
-        .args(["add", "initial.txt"])
-        .current_dir(dir)
-        .output()
-        .expect("Failed to git add");
-
-    Command::new("git")
-        .args(["commit", "-m", "initial commit"])
-        .current_dir(dir)
-        .output()
-        .expect("Failed to git commit");
+    git(dir, &["add", "initial.txt"]);
+    git(dir, &["commit", "-m", "initial commit"]);
 
     setup_origin(dir, TEST_ORIGIN_URL);
 
@@ -177,37 +163,15 @@ pub fn setup_git_repo(dir: &Path) {
 #[allow(dead_code)]
 pub fn commit_new_revision(dir: &Path, filename: &str) {
     std::fs::write(dir.join(filename), filename).expect("Failed to write revision file");
-
-    Command::new("git")
-        .args(["add", filename])
-        .current_dir(dir)
-        .output()
-        .expect("Failed to git add");
-
-    let output = Command::new("git")
-        .args(["commit", "-m", filename])
-        .current_dir(dir)
-        .output()
-        .expect("Failed to git commit");
-
-    assert!(
-        output.status.success(),
-        "Failed to create revision: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    git(dir, &["add", filename]);
+    git(dir, &["commit", "-m", filename]);
 }
 
 #[allow(dead_code)]
 pub fn setup_remote(local: &Path, remote: &Path) {
-    Command::new("git")
-        .args(["init", "--bare"])
-        .current_dir(remote)
-        .output()
-        .expect("Failed to init bare remote");
-
-    Command::new("git")
-        .args(["remote", "add", "origin", remote.to_str().unwrap()])
-        .current_dir(local)
-        .output()
-        .expect("Failed to add remote origin");
+    git(remote, &["init", "--bare"]);
+    git(
+        local,
+        &["remote", "add", "origin", remote.to_str().unwrap()],
+    );
 }
