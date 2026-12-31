@@ -646,7 +646,7 @@ struct ContextSelection {
     /// scope to the whole store.
     root: Option<String>,
     filters: Vec<Filter>,
-    /// Prune the subtree under each non-root context matching any filter.
+    /// Leave out each non-root context matching any filter, with its subtree.
     stop_at: Vec<Filter>,
     /// Report each row's working-set membership.
     membership: bool,

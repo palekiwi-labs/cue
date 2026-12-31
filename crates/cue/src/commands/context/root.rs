@@ -171,8 +171,11 @@ pub(crate) fn subtree(
     let Some(&root_index) = index.get(root) else {
         bail!("root context {root} does not exist in the store");
     };
-    // Each parent chain is walked once; `reaches` caches whether it ends at the root.
+    // Each parent chain is walked once; `reaches` caches whether it ends at
+    // the root without passing a stopped context.
     let mut reaches: Vec<Option<bool>> = vec![None; addresses.len()];
+    // Seeding the root before the walk exempts it from stopping: its cached
+    // value is found before `stopped` is ever consulted for it.
     reaches[root_index] = Some(true);
     for start in 0..addresses.len() {
         let mut path = Vec::new();
