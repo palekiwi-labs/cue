@@ -106,6 +106,7 @@ pub fn handle(
             no_root,
             sort,
             filters,
+            stop_at,
             limit,
         } => handle_list(
             cwd,
@@ -122,6 +123,7 @@ pub fn handle(
                 )?,
                 sort,
                 filters,
+                stop_at,
                 limit,
             },
             store_root,
@@ -135,6 +137,7 @@ pub fn handle(
             no_root,
             sort,
             filters,
+            stop_at,
         } => {
             let root = root::active(
                 cwd,
@@ -151,6 +154,7 @@ pub fn handle(
                     scope,
                     root,
                     filters,
+                    stop_at,
                     membership: json,
                     activity: json || sort == Some(ContextSort::Recency),
                 },
@@ -558,6 +562,7 @@ struct ContextListOptions {
     root: Option<String>,
     sort: Option<ContextSort>,
     filters: Vec<Filter>,
+    stop_at: Vec<Filter>,
     limit: Option<usize>,
 }
 
@@ -583,6 +588,7 @@ fn handle_list(
         root,
         sort,
         filters,
+        stop_at,
         limit,
     } = options;
     let recency = sort == Some(ContextSort::Recency);
@@ -595,6 +601,7 @@ fn handle_list(
             scope,
             root,
             filters,
+            stop_at,
             membership: json,
             activity: recency || json,
         },
@@ -639,6 +646,8 @@ struct ContextSelection {
     /// scope to the whole store.
     root: Option<String>,
     filters: Vec<Filter>,
+    /// Leave out each non-root context matching any filter, with its subtree.
+    stop_at: Vec<Filter>,
     /// Report each row's working-set membership.
     membership: bool,
     /// Read each row's latest log activity.
@@ -657,12 +666,14 @@ fn select_contexts(
         scope,
         root,
         filters,
+        stop_at,
         membership,
         activity,
     } = selection;
+    root::require_for_stop_at(root.as_deref(), &stop_at)?;
     let store_root = store::root(store_root)?;
     let subtree = root
-        .map(|address| root::subtree(&store_root, &address))
+        .map(|address| root::subtree(&store_root, &address, &stop_at))
         .transpose()?;
     // A subtree can span scopes, so an active root searches the whole store.
     let scope = match (&subtree, scope) {

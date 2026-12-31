@@ -82,6 +82,7 @@ fn main() -> anyhow::Result<()> {
             json,
             frontmatter,
             filters,
+            stop_at,
         } => {
             commands::list::handle(
                 &cwd,
@@ -96,6 +97,7 @@ fn main() -> anyhow::Result<()> {
                     frontmatter,
                     store_root: store_root.map(std::path::Path::to_path_buf),
                     filters,
+                    stop_at,
                 },
             )?;
         }

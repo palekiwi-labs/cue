@@ -116,6 +116,15 @@ pub enum Commands {
         ///   --filter metadata.status=open --filter metadata.priority=high
         #[arg(long = "filter", value_name = "EXPR", verbatim_doc_comment)]
         filters: Vec<Filter>,
+        /// Leave out each context matching EXPR, with its whole subtree,
+        /// under an active root (repeatable, ORed; the root itself is
+        /// never left out). Same syntax as --filter. Matching ignores
+        /// archival. Requires --root or $CUE_ROOT.
+        ///
+        /// Example:
+        ///   --stop-at metadata.kind=project
+        #[arg(long = "stop-at", value_name = "EXPR", verbatim_doc_comment)]
+        stop_at: Vec<Filter>,
     },
     /// Render artifacts as framed blocks for injection into a session
     Render {
@@ -258,6 +267,15 @@ pub enum ContextCommands {
         ///   --filter parent=acme/widgets/program
         #[arg(long = "filter", value_name = "EXPR", verbatim_doc_comment)]
         filters: Vec<Filter>,
+        /// Leave out each context matching EXPR, with its whole subtree,
+        /// under an active root (repeatable, ORed; the root itself is
+        /// never left out). Same syntax as --filter. Matching ignores
+        /// archival. Requires --root or $CUE_ROOT.
+        ///
+        /// Example:
+        ///   --stop-at metadata.kind=project
+        #[arg(long = "stop-at", value_name = "EXPR", verbatim_doc_comment)]
+        stop_at: Vec<Filter>,
         /// Keep only the first N contexts of the resulting order
         #[arg(long, value_name = "N")]
         limit: Option<usize>,
@@ -288,6 +306,15 @@ pub enum ContextCommands {
         /// Filter by context metadata field (repeatable, ANDed), as context list
         #[arg(long = "filter", value_name = "EXPR")]
         filters: Vec<Filter>,
+        /// Leave out each context matching EXPR, with its whole subtree,
+        /// under an active root (repeatable, ORed; the root itself is
+        /// never left out). Same syntax as --filter. Matching ignores
+        /// archival. Requires --root or $CUE_ROOT.
+        ///
+        /// Example:
+        ///   --stop-at metadata.kind=project
+        #[arg(long = "stop-at", value_name = "EXPR", verbatim_doc_comment)]
+        stop_at: Vec<Filter>,
     },
     /// Add a context to the operator's working set
     Pin {
