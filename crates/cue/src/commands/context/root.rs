@@ -7,16 +7,11 @@
 //! its members lose their parent edges.
 
 use super::{entry_name, is_store_internal, read_optional_dir, scope_dirs};
+use crate::list::{Filter, evaluate_any};
 use anyhow::{Context as _, bail};
 use cuelib::artifact::extract_frontmatter_yaml;
-use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::Path;
-
-#[derive(Deserialize)]
-struct ParentOnly {
-    parent: Option<String>,
-}
 
 /// The root a query narrows to: `--root`, else `$CUE_ROOT` unless
 /// `--no-root`, else none. A root taken from `$CUE_ROOT` is announced on
@@ -100,8 +95,22 @@ impl Subtree {
     }
 }
 
-/// Every context in the subtree under `root`, the root included.
-pub(crate) fn subtree(store_root: &Path, root: &str) -> anyhow::Result<Subtree> {
+/// Fail when `--stop-at` filters are given without an active root.
+pub(crate) fn require_for_stop_at(root: Option<&str>, stop_at: &[Filter]) -> anyhow::Result<()> {
+    if root.is_none() && !stop_at.is_empty() {
+        bail!("--stop-at requires a root: pass --root or set CUE_ROOT");
+    }
+    Ok(())
+}
+
+/// Every context in the subtree under `root`, the root included. A context
+/// other than the root that matches any `stop_at` filter is left out with
+/// its whole subtree, archived or not.
+pub(crate) fn subtree(
+    store_root: &Path,
+    root: &str,
+    stop_at: &[Filter],
+) -> anyhow::Result<Subtree> {
     let mut contexts = Vec::new();
     for (scope, scope_dir) in scope_dirs(store_root)? {
         if is_store_internal(&scope) {
@@ -118,17 +127,29 @@ pub(crate) fn subtree(store_root: &Path, root: &str) -> anyhow::Result<Subtree> 
                     context_path.display()
                 )
             })?;
-            let metadata: ParentOnly = serde_yaml::from_str(&frontmatter).with_context(|| {
-                format!("invalid context metadata at {}", context_path.display())
-            })?;
+            let metadata: serde_json::Value =
+                serde_yaml::from_str(&frontmatter).with_context(|| {
+                    format!("invalid context metadata at {}", context_path.display())
+                })?;
+            let parent = match metadata.get("parent") {
+                None | Some(serde_json::Value::Null) => None,
+                Some(serde_json::Value::String(parent)) => Some(parent.clone()),
+                Some(_) => bail!(
+                    "invalid context metadata at {}: parent is not a string",
+                    context_path.display()
+                ),
+            };
+            let stopped = evaluate_any(&metadata, stop_at);
             contexts.push((
                 format!("{scope}/{}", entry_name(&context_dir)?),
-                metadata.parent,
+                (parent, stopped),
             ));
         }
     }
     contexts.sort();
-    let (addresses, parents): (Vec<String>, Vec<Option<String>>) = contexts.into_iter().unzip();
+    let (addresses, edges): (Vec<String>, Vec<(Option<String>, bool)>) =
+        contexts.into_iter().unzip();
+    let (parents, stopped): (Vec<Option<String>>, Vec<bool>) = edges.into_iter().unzip();
 
     let index: HashMap<&str, usize> = addresses
         .iter()
@@ -161,6 +182,10 @@ pub(crate) fn subtree(store_root: &Path, root: &str) -> anyhow::Result<Subtree> 
                 None => break false,
                 Some(i) => match reaches[i] {
                     Some(known) => break known,
+                    None if stopped[i] => {
+                        path.push(i);
+                        break false;
+                    }
                     None => {
                         path.push(i);
                         current = parent_index[i];

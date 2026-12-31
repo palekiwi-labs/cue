@@ -339,3 +339,168 @@ fn create_fails_on_unknown_cue_root() {
         .stderr(predicate::str::contains("CUE_ROOT"));
     assert!(!env.cue_store().join("acme/widgets/orphan").exists());
 }
+
+fn plant_kind(store: &Path, address: &str, parent: Option<&str>, kind: &str, archived: bool) {
+    let dir = store.join(address);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut frontmatter = String::from("created_at: 1\n");
+    if let Some(parent) = parent {
+        frontmatter.push_str(&format!("parent: {parent}\n"));
+    }
+    if archived {
+        frontmatter.push_str("archived_at: 2\n");
+    }
+    frontmatter.push_str(&format!("metadata:\n  kind: {kind}\n"));
+    std::fs::write(dir.join("context.md"), format!("---\n{frontmatter}---\n")).unwrap();
+}
+
+/// `home/top/program` (project) with children `acme/widgets/sub` (project,
+/// child `acme/widgets/inner`), `acme/widgets/old` (archived project, child
+/// `acme/widgets/orphan`), `acme/widgets/work` (area, child
+/// `acme/widgets/deep`) and `acme/widgets/plain` (topic).
+fn stop_fixture() -> helpers::TestEnv {
+    let env = helpers::TestEnv::new();
+    let store = env.cue_store();
+    plant_kind(store, "home/top/program", None, "project", false);
+    plant_kind(
+        store,
+        "acme/widgets/sub",
+        Some("home/top/program"),
+        "project",
+        false,
+    );
+    plant_kind(
+        store,
+        "acme/widgets/inner",
+        Some("acme/widgets/sub"),
+        "topic",
+        false,
+    );
+    plant_kind(
+        store,
+        "acme/widgets/old",
+        Some("home/top/program"),
+        "project",
+        true,
+    );
+    plant_kind(
+        store,
+        "acme/widgets/orphan",
+        Some("acme/widgets/old"),
+        "topic",
+        false,
+    );
+    plant_kind(
+        store,
+        "acme/widgets/work",
+        Some("home/top/program"),
+        "area",
+        false,
+    );
+    plant_kind(
+        store,
+        "acme/widgets/deep",
+        Some("acme/widgets/work"),
+        "topic",
+        false,
+    );
+    plant_kind(
+        store,
+        "acme/widgets/plain",
+        Some("home/top/program"),
+        "topic",
+        false,
+    );
+    env
+}
+
+const STOP_PROJECT: [&str; 4] = [
+    "--root",
+    "home/top/program",
+    "--stop-at",
+    "metadata.kind=project",
+];
+
+#[test]
+fn stop_at_prunes_matching_subtrees_but_never_the_root() {
+    let env = stop_fixture();
+    let mut args = vec!["context", "list"];
+    args.extend(STOP_PROJECT);
+    assert_eq!(
+        lines(&env, &args),
+        [
+            "acme/widgets/deep",
+            "acme/widgets/plain",
+            "acme/widgets/work",
+            "home/top/program"
+        ]
+    );
+}
+
+#[test]
+fn stop_at_prunes_archived_matches_even_with_archived() {
+    let env = stop_fixture();
+    let mut args = vec!["context", "list", "--archived"];
+    args.extend(STOP_PROJECT);
+    assert_eq!(
+        lines(&env, &args),
+        [
+            "acme/widgets/deep",
+            "acme/widgets/plain",
+            "acme/widgets/work",
+            "home/top/program"
+        ]
+    );
+}
+
+#[test]
+fn stop_at_repeats_as_any_of() {
+    let env = stop_fixture();
+    let mut args = vec!["context", "list"];
+    args.extend(STOP_PROJECT);
+    args.extend(["--stop-at", "metadata.kind=area"]);
+    assert_eq!(
+        lines(&env, &args),
+        ["acme/widgets/plain", "home/top/program"]
+    );
+}
+
+#[test]
+fn stop_at_applies_to_tree() {
+    let env = stop_fixture();
+    assert_eq!(
+        tree_lines(&env, &STOP_PROJECT),
+        "home/top/program\n├─ acme/widgets/plain\n└─ acme/widgets/work\n   └─ acme/widgets/deep\n"
+    );
+}
+
+#[test]
+fn stop_at_applies_to_artifact_list() {
+    let env = stop_fixture();
+    seed_task(&env, "home/top/program", "a.md");
+    seed_task(&env, "acme/widgets/inner", "b.md");
+    seed_task(&env, "acme/widgets/deep", "c.md");
+    let mut args = vec!["list"];
+    args.extend(STOP_PROJECT);
+    let out = lines(&env, &args);
+    assert_eq!(out.len(), 2, "{out:?}");
+    assert!(
+        out.iter()
+            .any(|l| l.contains("acme/widgets/deep/task/c.md"))
+    );
+    assert!(out.iter().any(|l| l.contains("home/top/program/task/a.md")));
+}
+
+#[test]
+fn stop_at_requires_a_root() {
+    let env = stop_fixture();
+    for command in [&["context", "list"][..], &["context", "tree"], &["list"]] {
+        env.command()
+            .args(command)
+            .args(["--stop-at", "metadata.kind=project"])
+            .env_remove("CUE_ROOT")
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("--stop-at requires a root"));
+    }
+}

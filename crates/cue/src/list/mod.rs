@@ -189,6 +189,11 @@ pub(crate) fn apply_filters(fm: &serde_json::Value, filters: &[Filter]) -> bool 
     filters.iter().all(|f| evaluate_filter(f, fm))
 }
 
+/// Returns `true` if `fm` satisfies any filter (OR semantics).
+pub(crate) fn evaluate_any(fm: &serde_json::Value, filters: &[Filter]) -> bool {
+    filters.iter().any(|f| evaluate_filter(f, fm))
+}
+
 #[derive(Serialize)]
 pub struct CueFile {
     pub address: String,
@@ -218,6 +223,7 @@ pub struct ListOptions {
     pub frontmatter: bool,
     pub store_root: Option<std::path::PathBuf>,
     pub filters: Vec<Filter>,
+    pub stop_at: Vec<Filter>,
 }
 
 pub fn list(root: &Path, opts: ListOptions) -> Result<Vec<CueFile>> {
@@ -231,6 +237,7 @@ pub fn list(root: &Path, opts: ListOptions) -> Result<Vec<CueFile>> {
         frontmatter,
         store_root,
         filters,
+        stop_at,
         ..
     } = opts;
 
@@ -247,6 +254,7 @@ pub fn list(root: &Path, opts: ListOptions) -> Result<Vec<CueFile>> {
     } else {
         crate::commands::context::root::active(root, root_selector.as_deref(), no_root, &store)?
     };
+    crate::commands::context::root::require_for_stop_at(root_address.as_deref(), &stop_at)?;
     let scopes: Vec<String> = match &selected {
         Some(resolved) => vec![match &resolved.scope {
             Some(scope) => scope.clone(),
@@ -273,7 +281,7 @@ pub fn list(root: &Path, opts: ListOptions) -> Result<Vec<CueFile>> {
     let slug = selected.map(|resolved| resolved.slug);
     let subtree = root_address
         .as_deref()
-        .map(|address| crate::commands::context::root::subtree(&store, address))
+        .map(|address| crate::commands::context::root::subtree(&store, address, &stop_at))
         .transpose()?;
 
     let mut paths = Vec::new();
