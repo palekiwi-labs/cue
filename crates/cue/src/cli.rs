@@ -136,7 +136,7 @@ pub enum Commands {
         #[command(subcommand)]
         command: ContextCommands,
     },
-    /// Change parent, refs or metadata of a task, plan, note or context
+    /// Change parent, refs or metadata of a task, plan, note, spec or context
     #[command(arg_required_else_help = true)]
     Update(UpdateArgs),
     /// Delete an artifact nothing links to
