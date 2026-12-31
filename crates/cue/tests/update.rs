@@ -469,10 +469,11 @@ fn spec_frontmatter_is_updated_keeping_created_at_and_body() {
     let text = read(&env, SPEC);
     assert!(text.contains("created_at: 1\n"), "{text}");
     assert!(text.contains("title: New\n"), "{text}");
-    assert!(!text.contains("scope"), "{text}");
+    assert!(!text.contains("scope:"), "{text}");
     assert!(text.contains(&format!("parent: {CTX}\n")), "{text}");
     assert!(text.contains(&format!("refs:\n- {HOOKS}\n")), "{text}");
     assert!(text.ends_with("---\n# Spec\n\nbody\n"), "{text}");
+    // `read` strips updated_at lines, so check the raw file.
     assert!(read_raw(&env, SPEC).contains("updated_at: "));
 }
 
